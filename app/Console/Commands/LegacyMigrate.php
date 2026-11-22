@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\LegacyMigration\ArchiveWriter;
+use App\LegacyMigration\IdMap;
+use App\LegacyMigration\LegacySource;
+use App\LegacyMigration\MigrationContext;
+use App\LegacyMigration\MigrationRunner;
+use App\LegacyMigration\Report\MigrationReport;
+use App\LegacyMigration\Report\ReportStore;
+use App\LegacyMigration\RuleBook;
+use App\LegacyMigration\StepRegistry;
+use Illuminate\Console\Command;
+use Throwable;
+
+/**
+ * Migrasi data v1 ke database v2 yang kosong (desain §6.1). Laporan selalu
+ * ditulis, juga saat langkah gagal.
+ */
+class LegacyMigrate extends Command
+{
+    protected $signature = 'legacy:migrate
+        {--until= : Berhenti sesudah langkah dengan nama ini}
+        {--report= : Path dasar laporan tanpa ekstensi (ditambah .md dan .json)}';
+
+    protected $description = 'Migrasikan data SIMPAS v1 ke database v2 yang kosong';
+
+    public function handle(MigrationRunner $runner, StepRegistry $registry, ReportStore $store, LegacySource $source, IdMap $ids, ArchiveWriter $archive): int
+    {
+        $report = new MigrationReport;
+        $context = new MigrationContext($source, $ids, $archive, $report, RuleBook::fromFile(database_path('legacy/rules.php')));
+        $until = $this->option('until');
+        $reportPath = $this->option('report');
+
+        $failure = null;
+        try {
+            $runner->run($registry->steps(), $context, is_string($until) && $until !== '' ? $until : null);
+        } catch (Throwable $e) {
+            $failure = $e;
+        }
+
+        $paths = $store->write($report, 'migrate', is_string($reportPath) && $reportPath !== '' ? $reportPath : null);
+        $this->line("Laporan: {$paths[0]}");
+        $this->line("Laporan JSON: {$paths[1]}");
+
+        if ($failure !== null) {
+            $this->error('Migrasi gagal: '.$failure::class.': '.$failure->getMessage());
+
+            return self::FAILURE;
+        }
+
+        $this->info('Migrasi selesai.');
+
+        return self::SUCCESS;
+    }
+}

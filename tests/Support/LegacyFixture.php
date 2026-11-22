@@ -6,7 +6,13 @@
 // tabelnya dibuat dari daftar kolom dump asli (tests/Fixtures/legacy/columns.php).
 // Hanya nama tabel dan kolom yang disimpan di repo, tidak ada baris data.
 
+use App\LegacyMigration\ArchiveWriter;
+use App\LegacyMigration\IdMap;
 use App\LegacyMigration\LegacySource;
+use App\LegacyMigration\MigrationContext;
+use App\LegacyMigration\Report\MigrationReport;
+use App\LegacyMigration\RuleBook;
+use App\LegacyMigration\Step;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -57,6 +63,41 @@ function legacyInsert(string $table, array $rows): void
         }
         DB::connection(LegacySource::CONNECTION)->table($table)->insert($full);
     }
+}
+
+/**
+ * Langkah palsu yang hanya mencatat namanya ke $ran.
+ *
+ * @param  list<string>  $ran
+ */
+function fakeStep(string $name, array &$ran): Step
+{
+    return new class($name, $ran) implements Step
+    {
+        /** @param list<string> $ran */
+        public function __construct(private readonly string $name, private array &$ran) {}
+
+        public function name(): string
+        {
+            return $this->name;
+        }
+
+        public function run(MigrationContext $context): void
+        {
+            $this->ran[] = $this->name;
+        }
+    };
+}
+
+function legacyContext(): MigrationContext
+{
+    return new MigrationContext(
+        app(LegacySource::class),
+        app(IdMap::class),
+        app(ArchiveWriter::class),
+        new MigrationReport,
+        RuleBook::empty(),
+    );
 }
 
 /**
