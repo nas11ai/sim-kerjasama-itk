@@ -1,0 +1,51 @@
+<?php
+
+use App\LegacyMigration\Exceptions\InvalidLegacyValue;
+use App\LegacyMigration\LegacyRow;
+
+it('reads numeric strings from MariaDB and ints from SQLite alike', function () {
+    $row = LegacyRow::of('users', (object) ['id' => '7', 'role_id' => '6', 'user_status_id' => 1]);
+
+    expect($row->id())->toBe(7)
+        ->and($row->int('role_id'))->toBe(6)
+        ->and($row->int('user_status_id'))->toBe(1);
+});
+
+it('rejects a non-numeric int without echoing the value', function () {
+    $row = LegacyRow::of('users', (object) ['id' => 7, 'role_id' => 'rahasia']);
+
+    expect(fn () => $row->int('role_id'))->toThrow(InvalidLegacyValue::class, 'users#7.role_id');
+
+    try {
+        $row->int('role_id');
+    } catch (InvalidLegacyValue $e) {
+        expect($e->getMessage())->not->toContain('rahasia');
+    }
+});
+
+it('treats empty strings as null for nullable ints', function () {
+    expect(LegacyRow::of('t', (object) ['id' => 1, 'x' => ''])->nullableInt('x'))->toBeNull();
+});
+
+it('treats MariaDB zero dates as null', function (string $zero) {
+    expect(LegacyRow::of('t', (object) ['id' => 1, 'd' => $zero])->utcDateTime('d'))->toBeNull();
+})->with(['0000-00-00 00:00:00', '0000-00-00']);
+
+it('reads Laravel timestamps as UTC', function () {
+    $d = LegacyRow::of('t', (object) ['id' => 1, 'd' => '2024-02-20 04:11:55'])->utcDateTime('d');
+
+    expect($d->timezoneName)->toBe('Asia/Makassar')
+        ->and($d->format('Y-m-d H:i'))->toBe('2024-02-20 12:11');
+});
+
+it('reads admin-typed schedule columns as Makassar wall time', function () {
+    $d = LegacyRow::of('submission_periods', (object) ['id' => 27, 'open_time' => '2026-04-15 07:30:00'])
+        ->localDateTime('open_time');
+
+    expect($d->format('Y-m-d H:i e'))->toBe('2026-04-15 07:30 Asia/Makassar');
+});
+
+it('fails loudly on a missing column', function () {
+    expect(fn () => LegacyRow::of('t', (object) ['id' => 1])->string('nope'))
+        ->toThrow(InvalidLegacyValue::class, 't#1.nope');
+});

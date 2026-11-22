@@ -1,0 +1,68 @@
+<?php
+
+// tests/Support/LegacyFixture.php
+//
+// Harness test migrasi v1: koneksi `legacy` diarahkan ke SQLite :memory: dan
+// tabelnya dibuat dari daftar kolom dump asli (tests/Fixtures/legacy/columns.php).
+// Hanya nama tabel dan kolom yang disimpan di repo, tidak ada baris data.
+
+use App\LegacyMigration\LegacySource;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+function legacyFixture(string ...$tables): void
+{
+    config(['database.connections.'.LegacySource::CONNECTION => [
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'prefix' => '',
+        'foreign_key_constraints' => false,
+    ]]);
+    DB::purge(LegacySource::CONNECTION);
+
+    $columns = legacyColumns();
+
+    foreach ($tables as $table) {
+        if (!array_key_exists($table, $columns)) {
+            throw new InvalidArgumentException("Tabel v1 tidak dikenal: {$table}");
+        }
+
+        Schema::connection(LegacySource::CONNECTION)->create($table, function (Blueprint $blueprint) use ($columns, $table) {
+            foreach ($columns[$table] as $column) {
+                if ($column === 'id') {
+                    $blueprint->integer('id')->primary();
+
+                    continue;
+                }
+                $blueprint->addColumn('text', $column)->nullable();
+            }
+        });
+    }
+}
+
+/**
+ * Kolom yang tidak disebut diisi null.
+ *
+ * @param  list<array<string, scalar|null>>  $rows
+ */
+function legacyInsert(string $table, array $rows): void
+{
+    $columns = legacyColumns();
+
+    foreach ($rows as $row) {
+        $full = [];
+        foreach ($columns[$table] as $column) {
+            $full[$column] = $row[$column] ?? null;
+        }
+        DB::connection(LegacySource::CONNECTION)->table($table)->insert($full);
+    }
+}
+
+/**
+ * @return array<string, list<string>>
+ */
+function legacyColumns(): array
+{
+    return require __DIR__.'/../Fixtures/legacy/columns.php';
+}

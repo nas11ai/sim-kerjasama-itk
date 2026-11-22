@@ -82,6 +82,24 @@ return [
             ]) : [],
         ],
 
+        // Sumber data v1 (SIMPAS lama), hanya dibaca oleh app/LegacyMigration.
+        // strict=false karena dump v1 memuat tanggal nol; timezone UTC karena
+        // timestamp Laravel v1 tersimpan UTC.
+        'legacy' => [
+            'driver' => 'mariadb',
+            'host' => env('LEGACY_DB_HOST', '127.0.0.1'),
+            'port' => env('LEGACY_DB_PORT', '33061'),
+            'database' => env('LEGACY_DB_DATABASE', 'simpas_v1'),
+            'username' => env('LEGACY_DB_USERNAME', 'root'),
+            'password' => env('LEGACY_DB_PASSWORD', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'timezone' => '+00:00',
+            'strict' => false,
+            'engine' => null,
+        ],
+
         'pgsql' => [
             'driver' => 'pgsql',
             'url' => env('DB_URL'),

@@ -28,12 +28,15 @@ Peta irisan: `docs/plans/2026-11-10-fase-reuse-roadmap.md`.
 
 ## Butuh keputusan pemilik
 
-Tidak ada.
+| ID  | Keputusan | Rekomendasi |
+| --- | --------- | ----------- |
+| M7  | v1 punya peran pemantau: Kaprodi melihat pengajuan prodinya, Ketua Jurusan melihat jurusannya, Penjamin Mutu melihat seluruh riwayat (Dekan ditambahkan Mei 2026). v2 belum punya padanannya, jadi migrasi memasukkan mereka sebagai peneliti (`docs/design/2026-11-22-migrasi-data-v1-design.md` §6.2 butir 2). Perlukah layar pemantauan per organisasi di v2? Fitur baru, tidak menghalangi migrasi. | Putuskan setelah go-live, berdasarkan apakah LPPM masih memakai laporan per prodi/jurusan. |
 
 ## Selesai
 
 | ID  | Masalah                                                                                                                                                                                                       | Commit                                                               |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| M1–M6 | Keputusan migrasi v1 (status akun, hasil monev, tanggal monev, pengajuan ganda BR-SM-01, status menggantung, review berjalan): pemilik mengikuti semua rekomendasi (2026-11-22). Dicatat di `docs/design/2026-11-22-migrasi-data-v1-design.md` §5 butir 4–9. | keputusan, tanpa commit |
 | B27 | Unggahan pengguna selalu ke disk privat `local`, jadi QA di laptop masing-masing atas Neon bersama tidak bisa membuka berkas satu sama lain. Diputuskan: staging dijalankan sebagai satu host bersama (VM Oracle Always Free, `docs/qa/staging.md`); semua proses satu mesin, tanpa perubahan kode. | `2fcbf39d` |
 | —   | Tanggal yang belum diatur memunculkan "Batas waktu fase ini sudah lewat". Sekarang pesannya "Jadwal {jenis langkah} belum diatur di periode ini. Hubungi Operator LPPM."                                      | `ec10bf7b`                                                           |
 | —   | Siklus periode diterima sampai 32767. Sekarang dibatasi `DeadlineType::MAX_CYCLE` (10), sama dengan langkah.                                                                                                  | `ec10bf7b`                                                           |
