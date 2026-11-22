@@ -7,8 +7,9 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Query\Builder;
 
 /**
- * Pintu satu-satunya ke database v1. Sumber hanya dibaca: kelas ini tidak
- * menyediakan jalan tulis, dan koneksinya `legacy` terpisah dari koneksi v2.
+ * Pintu satu-satunya ke database v1, lewat koneksi `legacy` yang terpisah dari
+ * koneksi v2. Hanya dibaca menurut kesepakatan: tidak ada kode di
+ * app/LegacyMigration yang menulis ke sana (pagar struktural menyusul di MIG-2).
  */
 final class LegacySource
 {
@@ -27,12 +28,16 @@ final class LegacySource
     }
 
     /**
+     * Tabel skema aktif saja. Tanpa skema, MariaDB mendaftar tabel semua
+     * database di server dan SQLite ikut database yang di-attach.
+     *
      * @return list<string>
      */
     public function tables(): array
     {
+        $schema = $this->connection()->getSchemaBuilder();
         $names = [];
-        foreach ($this->connection()->getSchemaBuilder()->getTables() as $table) {
+        foreach ($schema->getTables($schema->getCurrentSchemaListing()) as $table) {
             $names[] = $table['name'];
         }
 

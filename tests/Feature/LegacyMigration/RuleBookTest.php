@@ -37,11 +37,38 @@ it('leaves rows without rules untouched', function () {
 });
 
 it('does not change the original row', function () {
-    $book = rules(['skip' => [], 'fix' => ['t' => [1 => ['a' => null]]]]);
-    $row = LegacyRow::of('t', (object) ['id' => 1, 'a' => 'x']);
+    $book = rules(['skip' => [], 'fix' => ['t' => [1 => ['a' => ['from' => 'b'], 'b' => null]]]]);
+    $row = LegacyRow::of('t', (object) ['id' => 1, 'a' => 'x', 'b' => 'y']);
     $book->apply($row);
 
-    expect($row->string('a'))->toBe('x');
+    expect([$row->string('a'), $row->string('b')])->toBe(['x', 'y']);
+});
+
+it('rejects a fix whose target column the row does not have', function () {
+    $book = rules(['skip' => [], 'fix' => ['user_profiles' => [2 => ['avatar_file_pth' => ['from' => 'kedaireka_id'], 'kedaireka_id' => null]]]]);
+
+    expect(fn () => $book->apply(LegacyRow::of('user_profiles', (object) ['id' => 2, 'kedaireka_id' => 'a.png', 'avatar_file_path' => null])))
+        ->toThrow(InvalidRule::class, 'user_profiles#2.avatar_file_pth: kolom tujuan tidak ada');
+});
+
+it('rejects a fix that targets the id column', function () {
+    $book = rules(['skip' => [], 'fix' => ['t' => [1 => ['id' => ['from' => 'a']]]]]);
+
+    expect(fn () => $book->apply(LegacyRow::of('t', (object) ['id' => 1, 'a' => '9'])))
+        ->toThrow(InvalidRule::class, 't#1.id: kolom id tidak boleh diubah');
+});
+
+it('rejects malformed fix specs', function (array $spec) {
+    expect(fn () => rules(['skip' => [], 'fix' => ['t' => [1 => ['a' => $spec]]]]))
+        ->toThrow(InvalidRule::class, 't#1.a');
+})->with([
+    'from bukan teks' => [['from' => 5]],
+    'kunci lain di samping from' => [['from' => 'b', 'value' => 'x']],
+]);
+
+it('rejects a fix keyed by a non-int id', function () {
+    expect(fn () => rules(['skip' => [], 'fix' => ['t' => ['x' => ['a' => null]]]]))
+        ->toThrow(InvalidRule::class, 't#?.*');
 });
 
 it('reports why a row is skipped', function () {

@@ -24,3 +24,25 @@ it('records failures and filters findings by code', function () {
         ->and($r->toMarkdown())->toContain('rusak')->toContain('boom')
         ->and(json_decode($r->toJson(), true)['failures'][0]['step'])->toBe('rusak');
 });
+
+it('titles the report and omits empty sections', function () {
+    $md = (new MigrationReport('Laporan profil data v1'))->toMarkdown();
+
+    expect($md)->toStartWith("# Laporan profil data v1\n")
+        ->not->toContain('## Hitungan sumber dan target')
+        ->not->toContain('## Baris sumber per tabel')
+        ->not->toContain('## Tidak diperiksa')
+        ->and((new MigrationReport)->toMarkdown())->toStartWith("# Laporan migrasi v1\n");
+});
+
+it('lists source row counts and what was not checked, in markdown and json', function () {
+    $r = new MigrationReport;
+    $r->sourceRows('users', 592);
+    $r->notChecked('orphan_reference', 'users.last_session_id → last_sessions (tabel induk tidak ada)');
+    $json = json_decode($r->toJson(), true);
+
+    expect($r->toMarkdown())->toContain('| users | 592 |')
+        ->toContain('- orphan_reference: users.last_session_id → last_sessions (tabel induk tidak ada)')
+        ->and($json['source_rows'])->toBe([['source_table' => 'users', 'rows' => 592]])
+        ->and($json['not_checked'][0]['check'])->toBe('orphan_reference');
+});

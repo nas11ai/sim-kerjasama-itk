@@ -6,6 +6,7 @@ use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\LegacySource;
 use App\LegacyMigration\Profile\DataProfiler;
 use App\LegacyMigration\Profile\ProfileCheck;
+use App\LegacyMigration\Profile\ProfileRows;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\MigrationReport;
@@ -26,10 +27,9 @@ final class ActiveSubmissionConflicts implements ProfileCheck
             ->orderBy('id')
             ->get();
 
-        foreach ($rows as $row) {
-            $submission = LegacyRow::of('submissions', $row);
+        ProfileRows::each($report, 'submissions', $rows, function (LegacyRow $submission) use (&$groups): void {
             if (!$submission->bool('is_submitted') || $submission->nullableInt('submission_status_id') === self::REJECTED) {
-                continue;
+                return;
             }
             $key = implode('|', [
                 $submission->nullableInt('user_profile_id') ?? 'null',
@@ -37,7 +37,7 @@ final class ActiveSubmissionConflicts implements ProfileCheck
                 $submission->nullableInt('scheme_id') ?? 'null',
             ]);
             $groups[$key][] = $submission->id();
-        }
+        });
 
         foreach ($groups as $ids) {
             if (count($ids) < 2) {

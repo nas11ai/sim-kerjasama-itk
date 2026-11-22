@@ -17,7 +17,7 @@ use Throwable;
 
 /**
  * Migrasi data v1 ke database v2 yang kosong (desain §6.1). Laporan selalu
- * ditulis, juga saat langkah gagal.
+ * ditulis, juga saat persiapan atau langkah gagal.
  */
 class LegacyMigrate extends Command
 {
@@ -29,13 +29,14 @@ class LegacyMigrate extends Command
 
     public function handle(MigrationRunner $runner, StepRegistry $registry, ReportStore $store, LegacySource $source, IdMap $ids, ArchiveWriter $archive): int
     {
-        $report = new MigrationReport;
-        $context = new MigrationContext($source, $ids, $archive, $report, RuleBook::fromFile(database_path('legacy/rules.php')));
+        $report = new MigrationReport('Laporan migrasi v1');
         $until = $this->option('until');
         $reportPath = $this->option('report');
 
         $failure = null;
         try {
+            $rules = $runner->prepare($report, static fn (): RuleBook => RuleBook::fromFile(database_path('legacy/rules.php')));
+            $context = new MigrationContext($source, $ids, $archive, $report, $rules);
             $runner->run($registry->steps(), $context, is_string($until) && $until !== '' ? $until : null);
         } catch (Throwable $e) {
             $failure = $e;

@@ -55,6 +55,14 @@ final class RuleBook
         $original = $row->toArray();
         $fixed = $original;
         foreach ($rules as $target => $source) {
+            // Salah ketik nama kolom tujuan akan memindah nilai ke kolom yang tidak dibaca
+            // langkah mana pun; mengubah id mengganti identitas baris.
+            if ($target === 'id') {
+                throw InvalidRule::at($row->table(), $row->id(), $target, 'kolom id tidak boleh diubah');
+            }
+            if (!array_key_exists($target, $original)) {
+                throw InvalidRule::at($row->table(), $row->id(), $target, 'kolom tujuan tidak ada');
+            }
             if ($source === null) {
                 $fixed[$target] = null;
 

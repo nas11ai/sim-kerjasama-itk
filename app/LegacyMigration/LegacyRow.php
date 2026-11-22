@@ -4,7 +4,8 @@ namespace App\LegacyMigration;
 
 use App\LegacyMigration\Exceptions\InvalidLegacyValue;
 use Carbon\CarbonImmutable;
-use Throwable;
+use DateTimeImmutable;
+use DateTimeZone;
 
 /**
  * Satu-satunya cara membaca nilai dari baris v1. MariaDB mengembalikan angka
@@ -14,6 +15,10 @@ use Throwable;
 final class LegacyRow
 {
     private const LOCAL_ZONE = 'Asia/Makassar';
+
+    private const DATE = 'Y-m-d';
+
+    private const DATE_TIME = 'Y-m-d H:i:s';
 
     private function __construct(
         private readonly string $table,
@@ -54,8 +59,9 @@ final class LegacyRow
         if (is_int($value)) {
             return $value;
         }
-        if (is_string($value) && preg_match('/^-?\d+$/', $value) === 1) {
-            return (int) $value;
+        // Nol di depan dibuang supaya angka bisa dibandingkan balik dengan hasil konversinya.
+        if (is_string($value) && preg_match('/\A(-?)0*(\d+)\z/', $value, $match) === 1) {
+            return $this->exactInt($column, $match[2] === '0' ? '0' : $match[1].$match[2]);
         }
 
         throw $this->invalid($column, 'bukan bilangan bulat');
@@ -138,11 +144,29 @@ final class LegacyRow
             return null;
         }
 
-        try {
-            return CarbonImmutable::parse($value, $zone)->setTimezone(date_default_timezone_get());
-        } catch (Throwable) {
+        // Format persis dan dicek balik: parser longgar mengubah '2024-02-30' jadi 1 Maret
+        // dan menerima 'next monday'.
+        $format = str_contains($value, ' ') ? self::DATE_TIME : self::DATE;
+        $parsed = DateTimeImmutable::createFromFormat('!'.$format, $value, new DateTimeZone($zone));
+        if ($parsed === false || $parsed->format($format) !== $value) {
             throw $this->invalid($column, 'bukan tanggal');
         }
+
+        return CarbonImmutable::instance($parsed)->setTimezone(date_default_timezone_get());
+    }
+
+    /**
+     * $digits sudah kanonik (tanpa nol di depan). Konversi yang tidak bisa
+     * dibalik berarti angkanya melewati batas int.
+     */
+    private function exactInt(string $column, string $digits): int
+    {
+        $int = (int) $digits;
+        if ((string) $int !== $digits) {
+            throw $this->invalid($column, 'di luar jangkauan bilangan bulat');
+        }
+
+        return $int;
     }
 
     private function raw(string $column): mixed

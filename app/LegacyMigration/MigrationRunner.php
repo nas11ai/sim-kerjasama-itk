@@ -5,36 +5,54 @@ namespace App\LegacyMigration;
 use App\LegacyMigration\Exceptions\TargetNotEmpty;
 use App\LegacyMigration\Exceptions\UnknownStep;
 use App\LegacyMigration\Report\MigrationReport;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
  * Menjalankan langkah berurutan, masing-masing dalam satu transaksi dan tanpa
- * event model (desain §6.1: tidak ada observer, audit, atau notifikasi).
+ * event model Eloquent (desain §6.1; batasnya di ADR 0020 keputusan 2).
  *
- * Langkah yang gagal di-rollback, dicatat di laporan, lalu exception dilempar
- * ulang. Jalan itu berakhir di sana: buang MigrationContext-nya (cache IdMap
- * bisa memuat pemetaan yang sudah di-rollback), jangan dipakai ulang.
+ * Satu aturan kegagalan: apa pun yang gagal sebelum langkah pertama (berkas
+ * aturan, --until, target tidak kosong, tabel target belum dimigrasi) dicatat
+ * sebagai langkah 'persiapan'; langkah yang gagal di-rollback dan dicatat
+ * dengan namanya. Keduanya lalu dilempar ulang. Jalan itu berakhir di sana:
+ * buang MigrationContext-nya (cache IdMap bisa memuat pemetaan yang sudah
+ * di-rollback), jangan dipakai ulang.
  */
 final class MigrationRunner
 {
+    public const PREPARATION = 'persiapan';
+
+    /**
+     * Pekerjaan sebelum langkah pertama, misalnya memuat berkas aturan.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $work
+     * @return T
+     */
+    public function prepare(MigrationReport $report, Closure $work): mixed
+    {
+        try {
+            return $work();
+        } catch (Throwable $e) {
+            $report->fail(self::PREPARATION, FailureDescription::of($e));
+
+            throw $e;
+        }
+    }
+
     /**
      * @param  list<Step>  $steps
      */
     public function run(array $steps, MigrationContext $context, ?string $until = null): MigrationReport
     {
-        if ($until !== null && !in_array($until, array_map(static fn (Step $step): string => $step->name(), $steps), true)) {
-            throw UnknownStep::named($until);
-        }
-
-        try {
+        $this->prepare($context->report, function () use ($steps, $until): void {
+            $this->guardKnownStep($steps, $until);
             $this->guardEmptyTarget();
-        } catch (TargetNotEmpty $e) {
-            $context->report->fail('target', FailureDescription::of($e));
-
-            throw $e;
-        }
+        });
 
         foreach ($steps as $step) {
             $this->runStep($step, $context);
@@ -45,6 +63,18 @@ final class MigrationRunner
         }
 
         return $context->report;
+    }
+
+    /**
+     * @param  list<Step>  $steps
+     */
+    private function guardKnownStep(array $steps, ?string $until): void
+    {
+        if ($until === null || in_array($until, array_map(static fn (Step $step): string => $step->name(), $steps), true)) {
+            return;
+        }
+
+        throw UnknownStep::named($until);
     }
 
     private function guardEmptyTarget(): void

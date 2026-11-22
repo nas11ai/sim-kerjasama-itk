@@ -18,6 +18,7 @@ enum FindingCode: string
     case UnknownStatus = 'unknown_status';
     case ActiveSubmissionConflict = 'active_submission_conflict';
     case SkippedByRule = 'skipped_by_rule';
+    case InvalidValue = 'invalid_value';
 
     /**
      * Judul bagian laporan.
@@ -36,6 +37,7 @@ enum FindingCode: string
             self::UnknownStatus => 'Status tidak dikenal',
             self::ActiveSubmissionConflict => 'Pengajuan aktif ganda (BR-SM-01)',
             self::SkippedByRule => 'Dilewati oleh berkas aturan',
+            self::InvalidValue => 'Nilai sumber tidak sesuai bentuk kolom',
         };
     }
 }

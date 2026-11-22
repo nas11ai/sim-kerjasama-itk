@@ -3,8 +3,9 @@
 namespace App\LegacyMigration\Report;
 
 /**
- * Laporan satu kali jalan: temuan, hitungan sumber vs target, dan kegagalan langkah.
- * Tidak memuat nilai sumber, jadi aman disimpan dan dibagikan.
+ * Laporan satu kali jalan: temuan, hitungan baris, cakupan pemeriksaan, dan
+ * kegagalan. Tidak memuat nilai sumber, hanya nama tabel/kolom, id, dan angka,
+ * jadi aman disimpan dan dibagikan. Bagian yang kosong tidak ditulis.
  */
 final class MigrationReport
 {
@@ -14,8 +15,16 @@ final class MigrationReport
     /** @var list<array{step: string, source_table: string, source_rows: int, target_table: string, target_rows: int}> */
     private array $counts = [];
 
+    /** @var list<array{source_table: string, rows: int}> */
+    private array $sourceRows = [];
+
+    /** @var list<array{check: string, detail: string}> */
+    private array $notChecked = [];
+
     /** @var list<array{step: string, message: string}> */
     private array $failures = [];
+
+    public function __construct(private readonly string $title = 'Laporan migrasi v1') {}
 
     public function add(Finding $finding): void
     {
@@ -31,6 +40,22 @@ final class MigrationReport
             'target_table' => $targetTable,
             'target_rows' => $targetRows,
         ];
+    }
+
+    /**
+     * Jumlah baris satu tabel sumber, supaya sumber yang terpulihkan sebagian terlihat.
+     */
+    public function sourceRows(string $sourceTable, int $rows): void
+    {
+        $this->sourceRows[] = ['source_table' => $sourceTable, 'rows' => $rows];
+    }
+
+    /**
+     * Sesuatu yang tidak bisa diperiksa. $detail hanya nama tabel/kolom.
+     */
+    public function notChecked(string $check, string $detail): void
+    {
+        $this->notChecked[] = ['check' => $check, 'detail' => $detail];
     }
 
     public function fail(string $step, string $message): void
@@ -59,7 +84,7 @@ final class MigrationReport
 
     public function toMarkdown(): string
     {
-        $lines = ['# Laporan migrasi v1', ''];
+        $lines = ["# {$this->title}", ''];
 
         if ($this->failures !== []) {
             $lines[] = '## Kegagalan';
@@ -82,14 +107,36 @@ final class MigrationReport
         }
         $lines[] = '';
 
-        $lines[] = '## Hitungan sumber dan target';
-        $lines[] = '';
-        $lines[] = '| Langkah | Tabel sumber | Baris sumber | Tabel target | Baris target |';
-        $lines[] = '| --- | --- | --- | --- | --- |';
-        foreach ($this->counts as $row) {
-            $lines[] = "| {$row['step']} | {$row['source_table']} | {$row['source_rows']} | {$row['target_table']} | {$row['target_rows']} |";
+        if ($this->sourceRows !== []) {
+            $lines[] = '## Baris sumber per tabel';
+            $lines[] = '';
+            $lines[] = '| Tabel sumber | Baris |';
+            $lines[] = '| --- | --- |';
+            foreach ($this->sourceRows as $row) {
+                $lines[] = "| {$row['source_table']} | {$row['rows']} |";
+            }
+            $lines[] = '';
         }
-        $lines[] = '';
+
+        if ($this->counts !== []) {
+            $lines[] = '## Hitungan sumber dan target';
+            $lines[] = '';
+            $lines[] = '| Langkah | Tabel sumber | Baris sumber | Tabel target | Baris target |';
+            $lines[] = '| --- | --- | --- | --- | --- |';
+            foreach ($this->counts as $row) {
+                $lines[] = "| {$row['step']} | {$row['source_table']} | {$row['source_rows']} | {$row['target_table']} | {$row['target_rows']} |";
+            }
+            $lines[] = '';
+        }
+
+        if ($this->notChecked !== []) {
+            $lines[] = '## Tidak diperiksa';
+            $lines[] = '';
+            foreach ($this->notChecked as $item) {
+                $lines[] = "- {$item['check']}: {$item['detail']}";
+            }
+            $lines[] = '';
+        }
 
         foreach (FindingCode::cases() as $code) {
             $group = $this->findingsOf($code);
@@ -110,8 +157,11 @@ final class MigrationReport
     public function toJson(): string
     {
         return json_encode([
+            'title' => $this->title,
             'failures' => $this->failures,
+            'source_rows' => $this->sourceRows,
             'counts' => $this->counts,
+            'not_checked' => $this->notChecked,
             'findings' => array_map(static fn (Finding $finding): array => [
                 'step' => $finding->step,
                 'code' => $finding->code->value,

@@ -1,6 +1,7 @@
 <?php
 
 use App\LegacyMigration\Exceptions\TargetNotEmpty;
+use App\LegacyMigration\Exceptions\UnknownStep;
 use App\LegacyMigration\FailureDescription;
 use App\LegacyMigration\IdMap;
 use App\LegacyMigration\MigrationContext;
@@ -10,6 +11,7 @@ use App\Models\FormSubmission;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 it('runs steps in order and stops after --until', function () {
     $ran = [];
@@ -20,7 +22,26 @@ it('runs steps in order and stops after --until', function () {
 
 it('refuses a target that already holds migrated rows', function () {
     app(IdMap::class)->record('users', 1, 'users', 1);
-    expect(fn () => app(MigrationRunner::class)->run([], legacyContext()))->toThrow(TargetNotEmpty::class);
+    $context = legacyContext();
+    expect(fn () => app(MigrationRunner::class)->run([], $context))->toThrow(TargetNotEmpty::class)
+        ->and($context->report->toMarkdown())->toContain('- persiapan: '.TargetNotEmpty::class);
+});
+
+it('records an unknown --until as a preparation failure', function () {
+    $ran = [];
+    $context = legacyContext();
+    expect(fn () => app(MigrationRunner::class)->run([fakeStep('satu', $ran)], $context, until: 'salah'))
+        ->toThrow(UnknownStep::class)
+        ->and($ran)->toBe([])
+        ->and($context->report->toMarkdown())->toContain('- persiapan: '.UnknownStep::class.': Langkah tidak dikenal: salah');
+});
+
+it('records a target without migrated tables as a preparation failure', function () {
+    Schema::drop('legacy_id_maps');
+    $context = legacyContext();
+
+    expect(fn () => app(MigrationRunner::class)->run([], $context))->toThrow(QueryException::class)
+        ->and($context->report->toMarkdown())->toContain('- persiapan: '.QueryException::class.' (SQLSTATE 42P01)');
 });
 
 it('refuses a target that already holds submissions', function () {

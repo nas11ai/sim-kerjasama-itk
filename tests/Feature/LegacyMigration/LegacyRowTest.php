@@ -49,3 +49,38 @@ it('fails loudly on a missing column', function () {
     expect(fn () => LegacyRow::of('t', (object) ['id' => 1])->string('nope'))
         ->toThrow(InvalidLegacyValue::class, 't#1.nope');
 });
+
+it('rejects dates that are not an exact calendar date', function (string $value) {
+    expect(fn () => LegacyRow::of('t', (object) ['id' => 1, 'd' => $value])->utcDateTime('d'))
+        ->toThrow(InvalidLegacyValue::class, 't#1.d: bukan tanggal');
+})->with([
+    'hari nol' => '2024-05-00 10:00:00',
+    'bulan dan hari nol' => '2024-00-00',
+    'hari melewati bulan' => '2024-02-30',
+    'teks relatif' => 'next monday',
+    'jam saja' => '07:30:00',
+]);
+
+it('reads a date-only column at midnight', function () {
+    $d = LegacyRow::of('t', (object) ['id' => 1, 'd' => '2024-02-20'])->localDateTime('d');
+
+    expect($d->format('Y-m-d H:i:s e'))->toBe('2024-02-20 00:00:00 Asia/Makassar');
+});
+
+it('rejects ints with a trailing newline or outside the int range', function (string $value) {
+    expect(fn () => LegacyRow::of('t', (object) ['id' => 1, 'x' => $value])->nullableInt('x'))
+        ->toThrow(InvalidLegacyValue::class, 't#1.x');
+})->with([
+    'baris baru' => "7\n",
+    'melewati batas atas' => '9223372036854775808',
+    'melewati batas bawah' => '-9223372036854775809',
+]);
+
+it('reads ints at the edge of the range and with leading zeros', function () {
+    $row = LegacyRow::of('t', (object) ['id' => 1, 'max' => '9223372036854775807', 'min' => '-9223372036854775808', 'pad' => '007', 'neg' => '-0']);
+
+    expect($row->int('max'))->toBe(PHP_INT_MAX)
+        ->and($row->int('min'))->toBe(PHP_INT_MIN)
+        ->and($row->int('pad'))->toBe(7)
+        ->and($row->int('neg'))->toBe(0);
+});
