@@ -1,0 +1,27 @@
+# Lingkungan sementara migrasi data v1 (desain §6.1 dan §6.9). Dibuang dengan `down -v` setelah migrasi.
+name: simpas-legacy-migration
+
+services:
+  legacy-db:
+    image: mariadb:10.11
+    # Memori VM terbatas: batasi container dan buffer InnoDB.
+    mem_limit: 1g
+    command: ["--innodb-buffer-pool-size=256M"]
+    environment:
+      MARIADB_ROOT_PASSWORD: ${LEGACY_DB_PASSWORD:?isi LEGACY_DB_PASSWORD}
+      MARIADB_DATABASE: simpas_v1
+    ports:
+      - "127.0.0.1:33061:3306"
+    volumes:
+      - legacy-db-data:/var/lib/mysql
+      - ${LEGACY_DUMP:?isi LEGACY_DUMP dengan path absolut dump v1}:/docker-entrypoint-initdb.d/simpas.sql:ro
+
+  runner:
+    build: .
+    network_mode: host
+    working_dir: /app
+    volumes:
+      - ../..:/app
+
+volumes:
+  legacy-db-data:
