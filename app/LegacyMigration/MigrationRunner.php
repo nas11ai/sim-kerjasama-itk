@@ -31,7 +31,7 @@ final class MigrationRunner
         try {
             $this->guardEmptyTarget();
         } catch (TargetNotEmpty $e) {
-            $context->report->fail('target', $e->getMessage());
+            $context->report->fail('target', FailureDescription::of($e));
 
             throw $e;
         }
@@ -61,7 +61,7 @@ final class MigrationRunner
         try {
             Model::withoutEvents(static fn () => DB::transaction(static fn () => $step->run($context)));
         } catch (Throwable $e) {
-            $context->report->fail($step->name(), $e::class.': '.$e->getMessage());
+            $context->report->fail($step->name(), FailureDescription::of($e));
 
             throw $e;
         }

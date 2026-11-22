@@ -1,12 +1,14 @@
 <?php
 
 use App\LegacyMigration\Exceptions\TargetNotEmpty;
+use App\LegacyMigration\FailureDescription;
 use App\LegacyMigration\IdMap;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\MigrationRunner;
 use App\LegacyMigration\Step;
 use App\Models\FormSubmission;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 it('runs steps in order and stops after --until', function () {
@@ -65,4 +67,39 @@ it('fires no model events while a step runs', function () {
     };
     app(MigrationRunner::class)->run([$step], legacyContext());
     expect($fired)->toBeFalse();
+});
+
+it('never writes bound values from a database error into the report', function () {
+    $secret = 'rahasia@itk.ac.id';
+    $step = new class($secret) implements Step
+    {
+        public function __construct(private readonly string $secret) {}
+
+        public function name(): string
+        {
+            return 'basis-data';
+        }
+
+        public function run(MigrationContext $context): void
+        {
+            $pdo = new PDOException("SQLSTATE[23505]: Unique violation: Key (email)=({$this->secret}) already exists");
+            $pdo->errorInfo = ['23505', 7, "Key (email)=({$this->secret})"];
+
+            throw new QueryException('pgsql', 'insert into users (email) values (?)', [$this->secret], $pdo);
+        }
+    };
+    $context = legacyContext();
+
+    expect(fn () => app(MigrationRunner::class)->run([$step], $context))->toThrow(QueryException::class);
+
+    $markdown = $context->report->toMarkdown();
+    $json = $context->report->toJson();
+    expect($markdown)->not->toContain($secret)->not->toContain('insert into')
+        ->and($json)->not->toContain($secret)
+        ->and($markdown)->toContain(QueryException::class)->toContain('23505');
+});
+
+it('keeps the message of its own value-free exceptions only', function () {
+    expect(FailureDescription::of(TargetNotEmpty::because('legacy_id_maps')))->toContain('legacy_id_maps sudah berisi baris')
+        ->and(FailureDescription::of(new RuntimeException('rahasia@itk.ac.id')))->toBe(RuntimeException::class);
 });

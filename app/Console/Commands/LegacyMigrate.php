@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\LegacyMigration\ArchiveWriter;
+use App\LegacyMigration\FailureDescription;
 use App\LegacyMigration\IdMap;
 use App\LegacyMigration\LegacySource;
 use App\LegacyMigration\MigrationContext;
@@ -45,7 +46,7 @@ class LegacyMigrate extends Command
         $this->line("Laporan JSON: {$paths[1]}");
 
         if ($failure !== null) {
-            $this->error('Migrasi gagal: '.$failure::class.': '.$failure->getMessage());
+            $this->error('Migrasi gagal: '.FailureDescription::of($failure));
 
             return self::FAILURE;
         }
