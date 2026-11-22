@@ -5,8 +5,8 @@ namespace App\LegacyMigration;
 use App\LegacyMigration\Report\MigrationReport;
 
 /**
- * Peralatan bersama semua langkah dalam satu kali jalan. Buang konteks ini
- * sesudah jalan yang gagal; jangan dipakai ulang.
+ * Peralatan bersama semua langkah dalam satu kali jalan. Buang konteks ini sesudah
+ * jalan yang gagal, jangan dipakai ulang: cache IdMap bisa memuat pemetaan yang sudah di-rollback.
  */
 final readonly class MigrationContext
 {

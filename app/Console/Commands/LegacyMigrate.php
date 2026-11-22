@@ -2,16 +2,10 @@
 
 namespace App\Console\Commands;
 
-use App\LegacyMigration\ArchiveWriter;
 use App\LegacyMigration\FailureDescription;
-use App\LegacyMigration\IdMap;
-use App\LegacyMigration\LegacySource;
-use App\LegacyMigration\MigrationContext;
-use App\LegacyMigration\MigrationRunner;
+use App\LegacyMigration\LegacyMigrator;
 use App\LegacyMigration\Report\MigrationReport;
 use App\LegacyMigration\Report\ReportStore;
-use App\LegacyMigration\RuleBook;
-use App\LegacyMigration\StepRegistry;
 use Illuminate\Console\Command;
 use Throwable;
 
@@ -27,7 +21,7 @@ class LegacyMigrate extends Command
 
     protected $description = 'Migrasikan data SIMPAS v1 ke database v2 yang kosong';
 
-    public function handle(MigrationRunner $runner, StepRegistry $registry, ReportStore $store, LegacySource $source, IdMap $ids, ArchiveWriter $archive): int
+    public function handle(LegacyMigrator $migrator, ReportStore $store): int
     {
         $report = new MigrationReport('Laporan migrasi v1');
         $until = $this->option('until');
@@ -35,9 +29,7 @@ class LegacyMigrate extends Command
 
         $failure = null;
         try {
-            $rules = $runner->prepare($report, static fn (): RuleBook => RuleBook::fromFile(database_path('legacy/rules.php')));
-            $context = new MigrationContext($source, $ids, $archive, $report, $rules);
-            $runner->run($registry->steps(), $context, is_string($until) && $until !== '' ? $until : null);
+            $migrator->migrate($report, is_string($until) && $until !== '' ? $until : null);
         } catch (Throwable $e) {
             $failure = $e;
         }

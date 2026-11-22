@@ -123,14 +123,11 @@ final class LegacyRow
     public function toArray(): array
     {
         $out = [];
-        foreach (get_object_vars($this->row) as $column => $value) {
+        foreach (array_keys(get_object_vars($this->row)) as $column) {
             if (!is_string($column)) {
                 throw $this->invalid('*', 'nama kolom bukan teks');
             }
-            if ($value !== null && !is_scalar($value)) {
-                throw $this->invalid($column, 'bukan nilai skalar');
-            }
-            $out[$column] = $value;
+            $out[$column] = $this->raw($column);
         }
 
         return $out;
@@ -169,13 +166,17 @@ final class LegacyRow
         return $int;
     }
 
-    private function raw(string $column): mixed
+    private function raw(string $column): int|float|string|bool|null
     {
         if (!$this->has($column)) {
             throw $this->invalid($column, 'kolom tidak ada');
         }
+        $value = $this->row->{$column};
+        if ($value !== null && !is_scalar($value)) {
+            throw $this->invalid($column, 'bukan nilai skalar');
+        }
 
-        return $this->row->{$column};
+        return $value;
     }
 
     private function invalid(string $column, string $reason): InvalidLegacyValue

@@ -6,6 +6,7 @@ use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\LegacySource;
 use App\LegacyMigration\LegacyTables;
 use App\LegacyMigration\Profile\DataProfiler;
+use App\LegacyMigration\Profile\ParentReference;
 use App\LegacyMigration\Profile\ProfileCheck;
 use App\LegacyMigration\Profile\ProfileRows;
 use App\LegacyMigration\Report\Finding;
@@ -15,10 +16,8 @@ use Illuminate\Support\Str;
 
 /**
  * Kolom `x_id` yang menunjuk baris induk yang tidak ada; nilai null bukan yatim.
- * Induknya tabel sumber yang bentuk tunggalnya `x` (jadi `research_focus_id`
- * menunjuk `research_focuses`, bukan `research_foci`), atau `Str::plural(x)`
- * bila tidak ada; untuk `parent_id` tabel itu sendiri. Pasangan yang tidak
- * bisa diperiksa dicatat di bagian "Tidak diperiksa" laporan, tidak dilewati diam-diam.
+ * Pasangan yang tidak bisa diperiksa dicatat di bagian "Tidak diperiksa" laporan,
+ * tidak dilewati diam-diam.
  */
 final class OrphanReferences implements ProfileCheck
 {
@@ -43,39 +42,43 @@ final class OrphanReferences implements ProfileCheck
                 continue;
             }
             foreach ($this->columnsOf($source, $table) as $column) {
-                $parent = $this->parentOf($table, $column, $bySingular);
-                if ($parent === null) {
+                $reference = $this->parentOf($table, $column, $bySingular);
+                if ($reference === null) {
                     continue;
                 }
                 $gap = match (true) {
-                    !in_array($parent, $tables, true) => 'tabel induk tidak ada',
-                    !in_array('id', $this->columnsOf($source, $parent), true) => 'tabel induk tanpa kolom id',
+                    !in_array($reference->parent, $tables, true) => 'tabel induk tidak ada',
+                    !in_array('id', $this->columnsOf($source, $reference->parent), true) => 'tabel induk tanpa kolom id',
                     default => null,
                 };
                 if ($gap !== null) {
-                    $report->notChecked(FindingCode::OrphanReference->value, "{$table}.{$column} → {$parent} ({$gap})");
+                    $report->notChecked(FindingCode::OrphanReference->value, "{$table}.{$reference->label()} ({$gap})");
 
                     continue;
                 }
-                $this->report($source, $report, $table, $column, $parent);
+                $this->report($source, $report, $reference);
             }
         }
     }
 
     /**
+     * Induk `x_id` adalah tabel sumber yang bentuk tunggalnya `x` (`research_focus_id`
+     * menunjuk `research_focuses`, bukan `research_foci`), atau `Str::plural(x)` bila
+     * tidak ada; induk `parent_id` adalah tabel itu sendiri.
+     *
      * @param  array<string, string>  $bySingular
      */
-    private function parentOf(string $table, string $column, array $bySingular): ?string
+    private function parentOf(string $table, string $column, array $bySingular): ?ParentReference
     {
         if ($column === 'id' || !str_ends_with($column, '_id')) {
             return null;
         }
         if ($column === 'parent_id') {
-            return $table;
+            return new ParentReference($table, $column, $table);
         }
         $prefix = substr($column, 0, -3);
 
-        return $bySingular[$prefix] ?? Str::plural($prefix);
+        return new ParentReference($table, $column, $bySingular[$prefix] ?? Str::plural($prefix));
     }
 
     /**
@@ -86,18 +89,19 @@ final class OrphanReferences implements ProfileCheck
         return $this->columns[$table] ??= $source->columns($table);
     }
 
-    private function report(LegacySource $source, MigrationReport $report, string $table, string $column, string $parent): void
+    private function report(LegacySource $source, MigrationReport $report, ParentReference $reference): void
     {
+        $table = $reference->table;
         $orphans = $source->table($table)
-            ->leftJoin("{$parent} as parent_row", "{$table}.{$column}", '=', 'parent_row.id')
-            ->whereNotNull("{$table}.{$column}")
+            ->leftJoin("{$reference->parent} as parent_row", "{$table}.{$reference->column}", '=', 'parent_row.id')
+            ->whereNotNull("{$table}.{$reference->column}")
             ->whereNull('parent_row.id')
             ->orderBy("{$table}.id")
             ->select("{$table}.id")
             ->get();
 
-        ProfileRows::each($report, $table, $orphans, function (LegacyRow $row) use ($report, $table, $column, $parent): void {
-            $report->add(new Finding(DataProfiler::STEP, FindingCode::OrphanReference, $table, $row->id(), "{$column} → {$parent}"));
+        ProfileRows::each($report, $table, $orphans, function (LegacyRow $row) use ($report, $reference): void {
+            $report->add(new Finding(DataProfiler::STEP, FindingCode::OrphanReference, $reference->table, $row->id(), $reference->label()));
         });
     }
 }

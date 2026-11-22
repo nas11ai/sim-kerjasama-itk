@@ -84,3 +84,8 @@ it('reads ints at the edge of the range and with leading zeros', function () {
         ->and($row->int('pad'))->toBe(7)
         ->and($row->int('neg'))->toBe(0);
 });
+
+it('rejects a non-scalar cell without naming its value', function () {
+    expect(fn () => LegacyRow::of('t', (object) ['id' => 1, 'x' => ['rahasia']])->nullableString('x'))
+        ->toThrow(InvalidLegacyValue::class, 't#1.x: bukan nilai skalar');
+});

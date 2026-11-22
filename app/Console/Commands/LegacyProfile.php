@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\LegacyMigration\Profile\DataProfiler;
-use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\ReportStore;
 use Illuminate\Console\Command;
 
@@ -27,11 +26,8 @@ class LegacyProfile extends Command
         $this->line("Laporan: {$paths[0]}");
         $this->line("Laporan JSON: {$paths[1]}");
 
-        foreach (FindingCode::cases() as $code) {
-            $total = count($report->findingsOf($code));
-            if ($total > 0) {
-                $this->line("{$code->value}: {$total}");
-            }
+        foreach ($report->totals() as $code => $total) {
+            $this->line("{$code}: {$total}");
         }
 
         $this->info('Profil selesai.');

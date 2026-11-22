@@ -12,7 +12,7 @@ final class MigrationReport
     /** @var list<Finding> */
     private array $findings = [];
 
-    /** @var list<array{step: string, source_table: string, source_rows: int, target_table: string, target_rows: int}> */
+    /** @var list<RowCount> */
     private array $counts = [];
 
     /** @var list<array{source_table: string, rows: int}> */
@@ -31,15 +31,9 @@ final class MigrationReport
         $this->findings[] = $finding;
     }
 
-    public function count(string $step, string $sourceTable, int $sourceRows, string $targetTable, int $targetRows): void
+    public function count(RowCount $count): void
     {
-        $this->counts[] = [
-            'step' => $step,
-            'source_table' => $sourceTable,
-            'source_rows' => $sourceRows,
-            'target_table' => $targetTable,
-            'target_rows' => $targetRows,
-        ];
+        $this->counts[] = $count;
     }
 
     /**
@@ -82,76 +76,50 @@ final class MigrationReport
         ));
     }
 
-    public function toMarkdown(): string
+    /**
+     * @return array<string, int> kode temuan => jumlahnya, urut FindingCode, tanpa kode yang nol
+     */
+    public function totals(): array
     {
-        $lines = ["# {$this->title}", ''];
-
-        if ($this->failures !== []) {
-            $lines[] = '## Kegagalan';
-            $lines[] = '';
-            foreach ($this->failures as $failure) {
-                $lines[] = "- {$failure['step']}: {$failure['message']}";
-            }
-            $lines[] = '';
-        }
-
-        $lines[] = '## Ringkasan temuan';
-        $lines[] = '';
-        $lines[] = '| Kode | Jumlah |';
-        $lines[] = '| --- | --- |';
+        $totals = [];
         foreach (FindingCode::cases() as $code) {
             $total = count($this->findingsOf($code));
             if ($total > 0) {
-                $lines[] = "| {$code->value} | {$total} |";
+                $totals[$code->value] = $total;
             }
         }
-        $lines[] = '';
 
-        if ($this->sourceRows !== []) {
-            $lines[] = '## Baris sumber per tabel';
-            $lines[] = '';
-            $lines[] = '| Tabel sumber | Baris |';
-            $lines[] = '| --- | --- |';
-            foreach ($this->sourceRows as $row) {
-                $lines[] = "| {$row['source_table']} | {$row['rows']} |";
-            }
-            $lines[] = '';
-        }
+        return $totals;
+    }
 
-        if ($this->counts !== []) {
-            $lines[] = '## Hitungan sumber dan target';
-            $lines[] = '';
-            $lines[] = '| Langkah | Tabel sumber | Baris sumber | Tabel target | Baris target |';
-            $lines[] = '| --- | --- | --- | --- | --- |';
-            foreach ($this->counts as $row) {
-                $lines[] = "| {$row['step']} | {$row['source_table']} | {$row['source_rows']} | {$row['target_table']} | {$row['target_rows']} |";
-            }
-            $lines[] = '';
-        }
+    public function toMarkdown(): string
+    {
+        $totals = $this->totals();
+        $summary = array_map(static fn (string $code, int $total): array => [$code, $total], array_keys($totals), $totals);
 
-        if ($this->notChecked !== []) {
-            $lines[] = '## Tidak diperiksa';
-            $lines[] = '';
-            foreach ($this->notChecked as $item) {
-                $lines[] = "- {$item['check']}: {$item['detail']}";
-            }
-            $lines[] = '';
-        }
-
-        foreach (FindingCode::cases() as $code) {
-            $group = $this->findingsOf($code);
-            if ($group === []) {
-                continue;
-            }
-            $lines[] = "## {$code->label()} ({$code->value})";
-            $lines[] = '';
-            foreach ($group as $finding) {
-                $lines[] = "- {$finding->reference()}: {$finding->detail}";
-            }
-            $lines[] = '';
-        }
-
-        return implode("\n", $lines);
+        return implode("\n", [
+            "# {$this->title}",
+            '',
+            ...ReportMarkdown::section('Kegagalan', array_map(
+                static fn (array $failure): string => "- {$failure['step']}: {$failure['message']}",
+                $this->failures,
+            )),
+            ...ReportMarkdown::section('Ringkasan temuan', ReportMarkdown::table(['Kode', 'Jumlah'], $summary)),
+            ...ReportMarkdown::tableSection('Baris sumber per tabel', ['Tabel sumber', 'Baris'], array_map(
+                static fn (array $row): array => [$row['source_table'], $row['rows']],
+                $this->sourceRows,
+            )),
+            ...ReportMarkdown::tableSection(
+                'Hitungan sumber dan target',
+                ['Langkah', 'Tabel sumber', 'Baris sumber', 'Tabel target', 'Baris target'],
+                array_map(static fn (RowCount $count): array => $count->cells(), $this->counts),
+            ),
+            ...ReportMarkdown::section('Tidak diperiksa', array_map(
+                static fn (array $item): string => "- {$item['check']}: {$item['detail']}",
+                $this->notChecked,
+            )),
+            ...$this->findingSections(),
+        ]);
     }
 
     public function toJson(): string
@@ -160,7 +128,7 @@ final class MigrationReport
             'title' => $this->title,
             'failures' => $this->failures,
             'source_rows' => $this->sourceRows,
-            'counts' => $this->counts,
+            'counts' => array_map(static fn (RowCount $count): array => $count->toArray(), $this->counts),
             'not_checked' => $this->notChecked,
             'findings' => array_map(static fn (Finding $finding): array => [
                 'step' => $finding->step,
@@ -170,5 +138,21 @@ final class MigrationReport
                 'detail' => $finding->detail,
             ], $this->findings),
         ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @return list<string> satu bagian per kode temuan yang punya isi
+     */
+    private function findingSections(): array
+    {
+        $lines = [];
+        foreach (FindingCode::cases() as $code) {
+            $lines = [...$lines, ...ReportMarkdown::section("{$code->label()} ({$code->value})", array_map(
+                static fn (Finding $finding): string => "- {$finding->reference()}: {$finding->detail}",
+                $this->findingsOf($code),
+            ))];
+        }
+
+        return $lines;
     }
 }

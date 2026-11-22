@@ -31,11 +31,7 @@ final class ActiveSubmissionConflicts implements ProfileCheck
             if (!$submission->bool('is_submitted') || $submission->nullableInt('submission_status_id') === self::REJECTED) {
                 return;
             }
-            $key = implode('|', [
-                $submission->nullableInt('user_profile_id') ?? 'null',
-                $submission->nullableInt('submission_period_id') ?? 'null',
-                $submission->nullableInt('scheme_id') ?? 'null',
-            ]);
+            $key = self::groupKey($submission);
             $groups[$key][] = $submission->id();
         });
 
@@ -47,5 +43,15 @@ final class ActiveSubmissionConflicts implements ProfileCheck
                 $report->add(new Finding(DataProfiler::STEP, FindingCode::ActiveSubmissionConflict, 'submissions', $id, 'grup '.count($ids).' pengajuan'));
             }
         }
+    }
+
+    /** Profil, periode, dan skema: satu kunci = satu kesempatan pengajuan aktif. */
+    private static function groupKey(LegacyRow $submission): string
+    {
+        return implode('|', [
+            $submission->nullableInt('user_profile_id') ?? 'null',
+            $submission->nullableInt('submission_period_id') ?? 'null',
+            $submission->nullableInt('scheme_id') ?? 'null',
+        ]);
     }
 }

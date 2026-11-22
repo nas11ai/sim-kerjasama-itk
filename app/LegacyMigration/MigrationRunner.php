@@ -5,7 +5,6 @@ namespace App\LegacyMigration;
 use App\LegacyMigration\Exceptions\TargetNotEmpty;
 use App\LegacyMigration\Exceptions\UnknownStep;
 use App\LegacyMigration\Report\MigrationReport;
-use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -13,34 +12,21 @@ use Throwable;
 /**
  * Menjalankan langkah berurutan, masing-masing dalam satu transaksi dan tanpa
  * event model Eloquent (desain §6.1; batasnya di ADR 0020 keputusan 2).
- *
- * Satu aturan kegagalan: apa pun yang gagal sebelum langkah pertama (berkas
- * aturan, --until, target tidak kosong, tabel target belum dimigrasi) dicatat
- * sebagai langkah 'persiapan'; langkah yang gagal di-rollback dan dicatat
- * dengan namanya. Keduanya lalu dilempar ulang. Jalan itu berakhir di sana:
- * buang MigrationContext-nya (cache IdMap bisa memuat pemetaan yang sudah
- * di-rollback), jangan dipakai ulang.
  */
 final class MigrationRunner
 {
+    /**
+     * Satu aturan kegagalan: apa pun yang gagal sebelum langkah pertama (berkas aturan,
+     * --until, target tidak kosong, tabel target belum dimigrasi) dicatat dengan nama ini.
+     */
     public const PREPARATION = 'persiapan';
 
-    /**
-     * Pekerjaan sebelum langkah pertama, misalnya memuat berkas aturan.
-     *
-     * @template T
-     *
-     * @param  Closure(): T  $work
-     * @return T
-     */
-    public function prepare(MigrationReport $report, Closure $work): mixed
+    public function loadRules(MigrationReport $report, string $path): RuleBook
     {
         try {
-            return $work();
+            return RuleBook::fromFile($path);
         } catch (Throwable $e) {
-            $report->fail(self::PREPARATION, FailureDescription::of($e));
-
-            throw $e;
+            throw $this->recorded($report, self::PREPARATION, $e);
         }
     }
 
@@ -49,10 +35,12 @@ final class MigrationRunner
      */
     public function run(array $steps, MigrationContext $context, ?string $until = null): MigrationReport
     {
-        $this->prepare($context->report, function () use ($steps, $until): void {
+        try {
             $this->guardKnownStep($steps, $until);
             $this->guardEmptyTarget();
-        });
+        } catch (Throwable $e) {
+            throw $this->recorded($context->report, self::PREPARATION, $e);
+        }
 
         foreach ($steps as $step) {
             $this->runStep($step, $context);
@@ -91,9 +79,18 @@ final class MigrationRunner
         try {
             Model::withoutEvents(static fn () => DB::transaction(static fn () => $step->run($context)));
         } catch (Throwable $e) {
-            $context->report->fail($step->name(), FailureDescription::of($e));
-
-            throw $e;
+            throw $this->recorded($context->report, $step->name(), $e);
         }
+    }
+
+    /**
+     * Langkah yang gagal sudah di-rollback dan dicatat dengan namanya; exception-nya
+     * dilempar ulang pemanggil. Jalan berakhir di sana (lihat MigrationContext).
+     */
+    private function recorded(MigrationReport $report, string $step, Throwable $e): Throwable
+    {
+        $report->fail($step, FailureDescription::of($e));
+
+        return $e;
     }
 }

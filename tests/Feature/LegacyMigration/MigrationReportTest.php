@@ -3,11 +3,12 @@
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\MigrationReport;
+use App\LegacyMigration\Report\RowCount;
 
 it('groups findings by code and shows source vs target counts', function () {
     $r = new MigrationReport;
     $r->add(new Finding('profil', FindingCode::UserWithoutRole, 'users', 31, 'role_id kosong'));
-    $r->count('identitas', 'users', 592, 'users', 590);
+    $r->count(new RowCount('identitas', 'users', 592, 'users', 590));
     $md = $r->toMarkdown();
     expect($md)->toContain('users#31: role_id kosong')->toContain('592')->toContain('590')
         ->and(json_decode($r->toJson(), true)['findings'][0]['code'])->toBe('user_without_role');
@@ -45,4 +46,42 @@ it('lists source row counts and what was not checked, in markdown and json', fun
         ->toContain('- orphan_reference: users.last_session_id → last_sessions (tabel induk tidak ada)')
         ->and($json['source_rows'])->toBe([['source_table' => 'users', 'rows' => 592]])
         ->and($json['not_checked'][0]['check'])->toBe('orphan_reference');
+});
+
+it('renders every section in a fixed order', function () {
+    $r = new MigrationReport('Judul');
+    $r->add(new Finding('profil', FindingCode::UserWithoutRole, 'users', 31, 'role_id kosong'));
+    $r->add(new Finding('profil', FindingCode::OrphanReference, 'submissions', 11, 'user_profile_id → user_profiles'));
+    $r->add(new Finding('profil', FindingCode::OrphanReference, 'users', null, 'x'));
+    $r->fail('persiapan', 'boom');
+    $r->sourceRows('users', 592);
+    $r->notChecked('orphan_reference', 'a.b → c (tabel induk tidak ada)');
+    $r->count(new RowCount('identitas', 'users', 592, 'users', 590));
+
+    expect($r->toMarkdown())->toBe(implode("\n", [
+        '# Judul', '',
+        '## Kegagalan', '', '- persiapan: boom', '',
+        '## Ringkasan temuan', '', '| Kode | Jumlah |', '| --- | --- |',
+        '| orphan_reference | 2 |', '| user_without_role | 1 |', '',
+        '## Baris sumber per tabel', '', '| Tabel sumber | Baris |', '| --- | --- |', '| users | 592 |', '',
+        '## Hitungan sumber dan target', '',
+        '| Langkah | Tabel sumber | Baris sumber | Tabel target | Baris target |',
+        '| --- | --- | --- | --- | --- |', '| identitas | users | 592 | users | 590 |', '',
+        '## Tidak diperiksa', '', '- orphan_reference: a.b → c (tabel induk tidak ada)', '',
+        '## Rujukan yatim (baris induk tidak ada) (orphan_reference)', '',
+        '- submissions#11: user_profile_id → user_profiles', '- users: x', '',
+        '## Pengguna tanpa peran (user_without_role)', '', '- users#31: role_id kosong', '',
+    ]))->and(json_decode($r->toJson(), true)['counts'])->toBe([[
+        'step' => 'identitas', 'source_table' => 'users', 'source_rows' => 592, 'target_table' => 'users', 'target_rows' => 590,
+    ]]);
+});
+
+it('totals findings per code in FindingCode order and leaves out empty codes', function () {
+    $r = new MigrationReport;
+    $r->add(new Finding('a', FindingCode::InvalidEmail, 'users', 2, 'email tidak valid'));
+    $r->add(new Finding('a', FindingCode::DuplicateEmail, 'users', 1, 'email kembar'));
+    $r->add(new Finding('a', FindingCode::DuplicateEmail, 'users', 3, 'email kembar'));
+
+    expect($r->totals())->toBe(['duplicate_email' => 2, 'invalid_email' => 1])
+        ->and((new MigrationReport)->totals())->toBe([]);
 });
