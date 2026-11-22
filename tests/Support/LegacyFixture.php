@@ -10,6 +10,7 @@ use App\LegacyMigration\ArchiveWriter;
 use App\LegacyMigration\IdMap;
 use App\LegacyMigration\LegacySource;
 use App\LegacyMigration\MigrationContext;
+use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\MigrationReport;
 use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\Step;
@@ -98,6 +99,23 @@ function legacyContext(): MigrationContext
         new MigrationReport,
         RuleBook::empty(),
     );
+}
+
+/**
+ * Id sumber dari semua temuan satu kode, berurutan seperti dilaporkan.
+ *
+ * @return list<int>
+ */
+function ids(MigrationReport $report, FindingCode $code): array
+{
+    $ids = [];
+    foreach ($report->findingsOf($code) as $finding) {
+        if ($finding->sourceId !== null) {
+            $ids[] = $finding->sourceId;
+        }
+    }
+
+    return $ids;
 }
 
 /**
