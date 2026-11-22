@@ -21,9 +21,18 @@ tidak menyimpan putaran review dan keputusan Operator yang dibutuhkan Action v2.
 
 1. **Pengecualian `transitionTo()` hanya untuk `app/LegacyMigration/`.** Kode di sana boleh
    menulis `status` langsung ke keadaan akhir. Di luar direktori itu aturan tetap berlaku.
-2. **Event model dimatikan selama migrasi.** `MigrationRunner` menjalankan tiap langkah di
-   dalam `Model::withoutEvents()` dan satu transaksi, sehingga tidak ada observer, audit,
-   listener, atau notifikasi yang terpicu (desain §6.1). Tidak ada email ke pengguna.
+2. **Migrasi tidak memicu efek samping v2 (desain §6.1).** Jaminannya ada dua lapis, dan
+   hanya lapis pertama yang dipaksakan kode:
+   - `MigrationRunner` menjalankan tiap langkah di dalam `Model::withoutEvents()` dan satu
+     transaksi. Ini hanya membungkam **event model Eloquent** (observer dan hook `creating`,
+     `saved`, dan sejenisnya), bukan `event()`, listener domain event, Notification, mail,
+     atau job antrean.
+   - Karena itu langkah migrasi hanya menulis lewat query builder atau Eloquent dan **tidak
+     pernah memanggil Action, `event()`, atau Notification**. Review menolak langkah yang
+     melanggarnya. Dengan begitu tidak ada email ke pengguna.
+
+   Akibatnya hook `creating` model (nilai bawaan, slug, dan sejenisnya) tidak berjalan:
+   langkah harus mengisi sendiri kolom yang biasanya diisi hook itu.
 3. **Pemeriksa invarian jadi pagar pengaman.** Sesudah migrasi, pemeriksa menguji hasilnya
    terhadap business rule v2 dan harus lolos. Satu pengecualian atas
    [ADR 0017](0017-vacuous-approval-only-when-configured.md): aturan "fase `needs_review`
@@ -38,7 +47,9 @@ tidak menyimpan putaran review dan keputusan Operator yang dibutuhkan Action v2.
    `legacy_id_maps`.
 5. **Hanya ke database kosong.** `legacy:migrate` menolak jalan bila `legacy_id_maps` atau
    `form_submissions` sudah berisi baris. Mengulang berarti membuang dan membuat ulang
-   database, bukan upsert.
+   database, bukan upsert. Karena itu perintahnya punya `--until=<langkah>` (jalankan dari
+   awal sampai langkah itu), bukan `--only` seperti di desain: menjalankan satu langkah saja
+   butuh hasil langkah sebelumnya di target, dan target yang berisi ditolak.
 
 ## Konsekuensi
 

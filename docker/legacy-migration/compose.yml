@@ -14,12 +14,16 @@ services:
       - "127.0.0.1:33061:3306"
     volumes:
       - legacy-db-data:/var/lib/mysql
-    # Database kosong (dump belum dipulihkan) membuat healthcheck gagal; pakai `up -d --wait` supaya itu terlihat.
+    # Lewat TCP, bukan socket: selama pemulihan dump, entrypoint menjalankan server sementara dengan
+    # --skip-networking, jadi cek ini baru lolos setelah pemulihan selesai dan server asli menyala.
+    # Database kosong (dump belum dipulihkan) tetap gagal karena tabel users tidak ada; pakai
+    # `up -d --wait` supaya kedua hal itu terlihat. start_period panjang supaya pemulihan yang lambat
+    # tidak dianggap gagal.
     healthcheck:
-      test: ["CMD-SHELL", "mariadb -uroot -p$$MARIADB_ROOT_PASSWORD simpas_v1 -e 'select 1 from users limit 1'"]
+      test: ["CMD-SHELL", "mariadb --protocol=tcp -h127.0.0.1 -uroot -p$$MARIADB_ROOT_PASSWORD simpas_v1 -e 'select 1 from users limit 1'"]
       interval: 10s
       retries: 3
-      start_period: 30s
+      start_period: 15m
 
   runner:
     build: .

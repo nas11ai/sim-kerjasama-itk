@@ -18,6 +18,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN docker-php-ext-configure gd --with-jpeg --with-freetype \
     && docker-php-ext-install -j2 pdo pdo_mysql pdo_pgsql mbstring exif pcntl bcmath gd zip
 
+# Bawaan CLI 128M tidak cukup untuk profil data v1 (tabel dimuat utuh ke memori).
+RUN echo "memory_limit=512M" > /usr/local/etc/php/conf.d/legacy-migration.ini
+
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /app
