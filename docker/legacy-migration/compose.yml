@@ -8,13 +8,18 @@ services:
     mem_limit: 1g
     command: ["--innodb-buffer-pool-size=256M"]
     environment:
-      MARIADB_ROOT_PASSWORD: ${LEGACY_DB_PASSWORD:?isi LEGACY_DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${LEGACY_DB_PASSWORD:-legacy}
       MARIADB_DATABASE: simpas_v1
     ports:
       - "127.0.0.1:33061:3306"
     volumes:
       - legacy-db-data:/var/lib/mysql
-      - ${LEGACY_DUMP:?isi LEGACY_DUMP dengan path absolut dump v1}:/docker-entrypoint-initdb.d/simpas.sql:ro
+    # Database kosong (dump belum dipulihkan) membuat healthcheck gagal; pakai `up -d --wait` supaya itu terlihat.
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb -uroot -p$$MARIADB_ROOT_PASSWORD simpas_v1 -e 'select 1 from users limit 1'"]
+      interval: 10s
+      retries: 3
+      start_period: 30s
 
   runner:
     build: .

@@ -7,9 +7,14 @@ Sumber v1 hanya dibaca. Dump dan storage v1 tidak boleh di-commit.
 ## Menyalakan database v1
 
 ```bash
-LEGACY_DUMP=/path/absolut/ke/simpas.sql LEGACY_DB_PASSWORD=legacy \
-  docker compose -f docker/legacy-migration/compose.yml up -d legacy-db
+LEGACY_DUMP=/path/absolut/ke/simpas.sql docker compose \
+  -f docker/legacy-migration/compose.yml -f docker/legacy-migration/compose.restore.yml up -d --wait legacy-db
 ```
+
+Berkas `compose.restore.yml` (yang me-mount dump) hanya dipakai pada nyala pertama, saat volume masih kosong.
+Tanpa `LEGACY_DUMP`, perintah itu gagal. Bila `up` dijalankan tanpa berkas itu, database kosong dan healthcheck
+gagal (`--wait` melaporkannya). Kata sandi root bawaan `legacy`; ubah dengan `LEGACY_DB_PASSWORD`. Perintah lain
+(`start`, `stop`, `exec`, `run`, `down`) tidak butuh variabel apa pun.
 
 Pada nyala pertama, dump dipulihkan otomatis (beberapa menit). Selesai bila log memuat `ready for connections`
 untuk kedua kalinya. Cek dengan:
@@ -28,8 +33,7 @@ Container hanya terikat ke `127.0.0.1:33061`, tidak terbuka ke jaringan luar. Ni
 Jalankan sebagai pengguna host supaya berkas yang ditulis ke repo tidak dimiliki root:
 
 ```bash
-LEGACY_DUMP=... LEGACY_DB_PASSWORD=legacy \
-  docker compose -f docker/legacy-migration/compose.yml run --rm \
+docker compose -f docker/legacy-migration/compose.yml run --rm \
   --user "$(id -u):$(id -g)" runner php artisan list
 ```
 
@@ -43,9 +47,10 @@ Berhenti sementara (volume data tetap ada):
 docker compose -f docker/legacy-migration/compose.yml stop legacy-db
 ```
 
+Menyalakan lagi dari volume yang sudah dipulihkan: `docker compose -f docker/legacy-migration/compose.yml start legacy-db`.
+
 Setelah migrasi selesai, buang container dan volume:
 
 ```bash
-LEGACY_DUMP=... LEGACY_DB_PASSWORD=legacy \
-  docker compose -f docker/legacy-migration/compose.yml down -v
+docker compose -f docker/legacy-migration/compose.yml down -v
 ```
