@@ -12,6 +12,7 @@ use App\States\Submission\NeedsRevision;
 use App\States\Submission\Resubmitted;
 use App\States\Submission\Submitted;
 use App\States\Submission\UnderReview;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -91,8 +92,8 @@ final class MigrateOperatorFollowUps implements Step
             ->join('form_submissions as report', 'report.id', '=', 'seat.form_submission_id')
             ->join('form_submissions as owner', 'owner.id', '=', DB::raw('coalesce(report.parent_submission_id, report.id)'))
             ->joinSub(self::sources(), 'source', 'source.target_id', '=', 'seat.id')
-            ->where(fn ($conflict) => $conflict->whereColumn('owner.submitted_by', 'reviewers.user_id')
-                ->orWhereExists(fn ($member) => $member->from('research_members')
+            ->where(fn (Builder $conflict) => $conflict->whereColumn('owner.submitted_by', 'reviewers.user_id')
+                ->orWhereExists(fn (Builder $member) => $member->from('research_members')
                     ->join('user_profiles', 'user_profiles.id', '=', 'research_members.user_profile_id')
                     ->whereColumn('research_members.form_submission_id', 'owner.id')
                     ->whereColumn('user_profiles.user_id', 'reviewers.user_id')
@@ -108,7 +109,7 @@ final class MigrateOperatorFollowUps implements Step
     /**
      * Baris v1 asal tiap kursi: kursi pemenang id terkecil di antara baris yang digabung.
      */
-    private static function sources(): \Illuminate\Database\Query\Builder
+    private static function sources(): Builder
     {
         return DB::table('legacy_id_maps')->where('target_table', 'submission_reviewers')
             ->groupBy('target_id', 'source_table')

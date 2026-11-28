@@ -32,7 +32,7 @@ function monevReportsRun(): object
     return (object) ['context' => $context, 'parents' => $parents, 'structure' => $structure];
 }
 
-function monevReportOf(FormSubmission $parent, int $cycle, object $run): ?object
+function migMonevReportOf(FormSubmission $parent, int $cycle, object $run): ?object
 {
     return DB::table('form_submissions')->where('parent_submission_id', $parent->id)->where('form_phase_detail_id', $run->structure->monev[$cycle]['step'])->first();
 }
@@ -75,8 +75,8 @@ it('writes a sent report per cycle with its files', function () {
 
     $run = monevReportsRun();
 
-    $first = monevReportOf($run->parents[10], 1, $run);
-    $second = monevReportOf($run->parents[10], 2, $run);
+    $first = migMonevReportOf($run->parents[10], 1, $run);
+    $second = migMonevReportOf($run->parents[10], 2, $run);
     $fields = $run->structure->monev;
     $audits = DB::table('activity_log')->where('description', MonevCycles::REPORT_SUBMITTED_AUDIT)->orderBy('created_at')->get();
     expect([$first->status, $first->is_submitted, $first->form_id, $first->submitted_by, $first->last_completed_step])
@@ -103,7 +103,7 @@ it('writes a draft report for a cycle with a reviewer but no files', function ()
 
     $run = monevReportsRun();
 
-    $report = monevReportOf($run->parents[12], 1, $run);
+    $report = migMonevReportOf($run->parents[12], 1, $run);
     expect([$report->status, $report->is_submitted, $report->submitted_field_labels])->toBe(['draft', false, null])
         ->and($report->cycle_opened_at)->toStartWith('2025-07-01 08:00:00')
         ->and(DB::table('activity_log')->where('subject_id', $report->id)->count())->toBe(0)
@@ -115,7 +115,7 @@ it('keeps the newest file per field and reports the rest', function () {
 
     $run = monevReportsRun();
 
-    expect(monevReportAnswers(monevReportOf($run->parents[10], 1, $run)->id))->toBe([$run->structure->monev[1]['fields'][1] => 'legacy/monev/5.pdf'])
+    expect(monevReportAnswers(migMonevReportOf($run->parents[10], 1, $run)->id))->toBe([$run->structure->monev[1]['fields'][1] => 'legacy/monev/5.pdf'])
         ->and(ids($run->context->report, FindingCode::DuplicateRow))->toBe([4])
         ->and(Storage::disk('local')->exists('legacy/monev/4.pdf'))->toBeFalse();
 });
