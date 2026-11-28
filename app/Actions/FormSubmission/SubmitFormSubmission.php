@@ -146,8 +146,10 @@ class SubmitFormSubmission
     }
 
     /**
-     * BR-SM-01 — pengajuan aktif yang menghalangi, kalau ada. Cermin persis
-     * predikat index `one_active_submission_per_period_scheme`.
+     * BR-SM-01 — pengajuan aktif yang menghalangi, kalau ada. Cermin predikat
+     * index `one_active_submission_per_period_scheme` kecuali `legacy_id`:
+     * baris v1 tetap menghalangi pengajuan baru (ADR 0020 butir 4); index
+     * hanya membebaskan baris v1 satu sama lain.
      */
     private function activeSubmissionClash(FormSubmission $submission): ?FormSubmission
     {

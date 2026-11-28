@@ -31,6 +31,11 @@ final class ActiveSubmissionConflicts implements ProfileCheck
             if (!$submission->bool('is_submitted') || $submission->nullableInt('submission_status_id') === self::REJECTED) {
                 return;
             }
+            // Periode atau skema NULL tidak pernah dianggap duplikat: semantik
+            // unique index PostgreSQL, dan BR-SM-01 mengizinkannya.
+            if ($submission->nullableInt('submission_period_id') === null || $submission->nullableInt('scheme_id') === null) {
+                return;
+            }
             $key = self::groupKey($submission);
             $groups[$key][] = $submission->id();
         });

@@ -24,6 +24,7 @@ enum FindingCode: string
     case CreatedReference = 'created_reference';
     case DerivedValue = 'derived_value';
     case UnverifiedRegistration = 'unverified_registration';
+    case DuplicateRow = 'duplicate_row';
 
     /**
      * Judul bagian laporan.
@@ -48,6 +49,7 @@ enum FindingCode: string
             self::CreatedReference => 'Data acuan dibuat karena tidak ada padanan',
             self::DerivedValue => 'Nilai diturunkan dari data lain',
             self::UnverifiedRegistration => 'Pendaftaran belum diverifikasi email',
+            self::DuplicateRow => 'Baris ganda, digabung',
         };
     }
 }
