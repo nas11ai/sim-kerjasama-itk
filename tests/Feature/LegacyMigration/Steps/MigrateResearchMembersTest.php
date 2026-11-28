@@ -3,6 +3,7 @@
 use App\LegacyMigration\IdMap;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\FindingCode;
+use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\Steps\MigrateResearchMembers;
 use App\Models\FormSubmission;
 use App\Models\ResearchMember;
@@ -120,4 +121,17 @@ it('archives its source tables once and counts rows including the proposer pair'
     $json = $context->report->toJson();
     expect([$count('submission_members'), $count('submission_member_statuses'), $count('study_programs')])->toBe([3, 6, 0])
         ->and($json)->toContain('"anggota"')->toContain('"research_members"')->toContain('"form_submissions.submitted_by"');
+});
+
+it('treats the proposer fixed by the rule file as the proposer', function () {
+    ['submission' => $submission, 'profiles' => $profiles] = migMemberFixture();
+    // Aturan pemilik: pengusul pengajuan #10 sebenarnya profil #2 (nilai benar ada di jumlah_lab untuk test ini).
+    DB::connection('legacy')->table('submissions')->where('id', 10)->update(['jumlah_lab' => '2']);
+    legacyInsert('submission_members', [migMemberRow(1, 1, 2), migMemberRow(2, 2, 1)]);
+    $rules = RuleBook::fromArray(['skip' => [], 'fix' => ['submissions' => [10 => ['user_profile_id' => ['from' => 'jumlah_lab']]]]]);
+
+    $context = legacyContext(rules: $rules);
+    (new MigrateResearchMembers)->run($context);
+
+    expect(ResearchMember::query()->where('form_submission_id', $submission->id)->pluck('user_profile_id')->all())->toBe([$profiles[1]->id]);
 });

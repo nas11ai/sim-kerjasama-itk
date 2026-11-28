@@ -6,7 +6,7 @@ use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
 
 /**
- * Pengajuan v1 yang sudah masuk v2 beserta pengusulnya, dibaca sekali per langkah anak
+ * Pengajuan v1 yang sudah masuk v2 beserta pengusulnya (sesudah berkas aturan), dibaca sekali per langkah anak
  * (anggota, mahasiswa, mitra, RAB, target luaran).
  */
 final class MigratedSubmissions
@@ -22,8 +22,13 @@ final class MigratedSubmissions
     public static function load(MigrationContext $context): self
     {
         $leaders = [];
-        foreach ($context->source->table('submissions')->get(['id', 'user_profile_id']) as $raw) {
-            $row = LegacyRow::of('submissions', $raw);
+        foreach ($context->source->table('submissions')->get() as $raw) {
+            $original = LegacyRow::of('submissions', $raw);
+            // Berkas aturan seperti di langkah pengajuan; temuan lewati sudah dicatat di sana, jadi tidak diulang.
+            if ($context->rules->skipReason('submissions', $original->id()) !== null) {
+                continue;
+            }
+            $row = $context->rules->apply($original);
             $profile = $row->nullableInt('user_profile_id');
             if ($profile !== null) {
                 $leaders[$row->id()] = $profile;
