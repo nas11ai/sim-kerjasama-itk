@@ -78,11 +78,17 @@ final class MigrateReviewers implements Step
 
     private function migrate(MigrationContext $context, int $profileId, ReviewerTenure $tenure): void
     {
+        $start = $tenure->start();
+        if ($start === null) {
+            $context->report->add(new Finding(self::NAME, FindingCode::InvalidValue, self::SOURCE, $tenure->smallestId(), 'masa tugas tidak dapat diturunkan'));
+
+            return;
+        }
         $userId = $this->userIdOf($profileId);
         $reviewerId = DB::table(self::SOURCE)->insertGetId([
             'user_id' => $userId,
             'reviewer_type' => AppointReviewer::TYPE_INTERNAL,
-            'start_date' => $tenure->start()?->format('Y-m-d H:i:s'),
+            'start_date' => $start->format('Y-m-d H:i:s'),
             'end_date' => $tenure->end()?->format('Y-m-d H:i:s'),
             'created_at' => $tenure->createdAt(),
             'updated_at' => $tenure->updatedAt(),

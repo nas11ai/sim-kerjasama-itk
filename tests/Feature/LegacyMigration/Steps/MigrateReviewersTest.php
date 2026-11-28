@@ -184,3 +184,34 @@ it('archives reviewers and reviewer_statuses', function () {
     expect(DB::table('legacy_records')->where('source_table', 'reviewers')->count())->toBe(1)
         ->and(DB::table('legacy_records')->where('source_table', 'reviewer_statuses')->count())->toBe(2);
 });
+
+it('does not insert a reviewer whose tenure cannot be derived', function () {
+    reviewerPerson(50, 1);
+    reviewerRow(7, 50, 'x', 1, ['created_at' => null, 'updated_at' => '2024-09-09 02:00:00']);
+    reviewerRow(6, 50, 'y', 1, ['created_at' => null, 'updated_at' => null]);
+    $context = runReviewers();
+
+    expect(Reviewer::count())->toBe(0)
+        ->and(ids($context->report, FindingCode::InvalidValue))->toContain(6)
+        ->and($context->report->findingsOf(FindingCode::InvalidValue)[array_key_last($context->report->findingsOf(FindingCode::InvalidValue))]->detail)->toBe('masa tugas tidak dapat diturunkan')
+        ->and($context->ids->find('reviewers', 6, 'reviewers'))->toBeNull()
+        ->and($context->ids->find('reviewers', 7, 'reviewers'))->toBeNull();
+});
+
+it('closes the tenure at its start when no end can be derived', function () {
+    reviewerPerson(50, 1);
+    reviewerRow(1, 50, 'x', 1, ['created_at' => '2024-05-05 02:00:00', 'updated_at' => null]);
+    runReviewers();
+
+    expect(Reviewer::sole()->start_date?->toDateString())->toBe('2024-05-05')
+        ->and(Reviewer::sole()->end_date?->toDateString())->toBe('2024-05-05');
+});
+
+it('treats a sole Aktif row with an invalid year as never active', function () {
+    reviewerPerson(50, 1);
+    reviewerRow(1, 50, 'x', 1, ['created_at' => '2024-05-05 02:00:00', 'updated_at' => '2024-09-09 02:00:00']);
+    $context = runReviewers();
+
+    expect(ids($context->report, FindingCode::InvalidValue))->toBe([1])
+        ->and(ids($context->report, FindingCode::DerivedValue))->toBe([1]);
+});

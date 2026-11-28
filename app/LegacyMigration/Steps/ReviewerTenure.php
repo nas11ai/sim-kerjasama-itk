@@ -95,7 +95,7 @@ final class ReviewerTenure
         $lastChange = $this->updatedAt?->startOfDay();
         $end = $this->lastYear === null ? $lastChange : $this->earlier($this->day($this->lastYear, 12, 31), $lastChange);
 
-        return $start !== null && $end !== null && $end < $start ? $start : $end;
+        return $start !== null && ($end === null || $end < $start) ? $start : $end;
     }
 
     private function earlier(CarbonImmutable $yearEnd, ?CarbonImmutable $lastChange): CarbonImmutable
