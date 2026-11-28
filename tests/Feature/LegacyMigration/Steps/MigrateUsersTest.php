@@ -1,5 +1,6 @@
 <?php
 
+use App\LegacyMigration\Exceptions\DuplicateEmail;
 use App\LegacyMigration\MigrationRunner;
 use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\RuleBook;
@@ -50,6 +51,38 @@ it('logs a migrated user in with the v1 password', function () {
         ->and(User::sole()->getRoleNames()->all())->toBe(['researcher'])
         ->and(DB::table('users')->value('remember_token'))->toBeNull()
         ->and(DB::table('users')->value('created_at'))->toBe('2025-01-19 21:07:17');
+});
+
+it('lowercases a mixed-case email so it logs in with the lowercase form and reports it', function () {
+    legacyUser(5, ['email' => ' Dosen.Uji@ITK.test '], 'Dosen Uji');
+    $context = legacyContext();
+    app(MigrateUsers::class)->run($context);
+
+    expect(Auth::attempt(['email' => 'dosen.uji@itk.test', 'password' => 'lama-rahasia']))->toBeTrue()
+        ->and(User::sole()->email)->toBe('dosen.uji@itk.test')
+        ->and(ids($context->report, FindingCode::DerivedValue))->toBe([5]);
+});
+
+it('does not report an email that is already lowercase', function () {
+    legacyUser(5, [], 'Dosen Uji');
+    $context = legacyContext();
+    app(MigrateUsers::class)->run($context);
+
+    expect(ids($context->report, FindingCode::DerivedValue))->toBe([]);
+});
+
+it('fails with ids only when two users collide after lowercasing', function () {
+    legacyUser(5, ['email' => 'Kembar@itk.test'], 'Satu');
+    legacyUser(6, ['email' => 'kembar@itk.test'], 'Dua');
+
+    try {
+        app(MigrateUsers::class)->run(legacyContext());
+    } catch (DuplicateEmail $e) {
+        expect($e->getMessage())->toContain('#5, #6')->not->toContain('kembar');
+
+        return;
+    }
+    $this->fail('DuplicateEmail tidak dilempar');
 });
 
 it('keeps a blocked user inactive', function () {

@@ -2,6 +2,7 @@
 
 namespace App\LegacyMigration\Steps;
 
+use App\LegacyMigration\Exceptions\DuplicateEmail;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\Finding;
@@ -51,10 +52,11 @@ final class MigrateUsers implements Step
         $verifiedAt = CarbonImmutable::now();
         $directory = new UserDirectory($context);
         $roles = new UserRoles($context, $directory);
+        $emails = new UserEmails;
         $sourceRows = 0;
         $migrated = 0;
 
-        $context->source->table(self::SOURCE)->orderBy('id')->chunkById(self::CHUNK, function (Collection $chunk) use ($context, $verifiedAt, $directory, $roles, &$sourceRows, &$migrated): void {
+        $context->source->table(self::SOURCE)->orderBy('id')->chunkById(self::CHUNK, function (Collection $chunk) use ($context, $verifiedAt, $directory, $roles, $emails, &$sourceRows, &$migrated): void {
             $originals = $chunk->map(static fn (object $raw): LegacyRow => LegacyRow::of(self::SOURCE, $raw))->all();
             $sourceRows += count($originals);
             $context->archive->archive(self::SOURCE, $originals, self::ARCHIVE_DROP);
@@ -63,10 +65,19 @@ final class MigrateUsers implements Step
                 if (RuleSkip::applies($context, self::NAME, $original)) {
                     continue;
                 }
-                $this->migrate($context, $directory->account($context->rules->apply($original)), $roles, $verifiedAt);
+                $account = $directory->account($context->rules->apply($original));
+                if (!$emails->claim(UserEmails::normalize($account->row->string('email')), $account->row->id())) {
+                    continue;
+                }
+                $this->migrate($context, $account, $roles, $verifiedAt);
                 $migrated++;
             }
         });
+
+        $collisions = $emails->collidingIds();
+        if ($collisions !== []) {
+            throw DuplicateEmail::for($collisions);
+        }
 
         $this->roleWriter->flush();
         $context->report->count(new RowCount(self::NAME, self::SOURCE, $sourceRows, 'users', $migrated));
@@ -102,16 +113,19 @@ final class MigrateUsers implements Step
     private function attributes(MigrationContext $context, UserAccount $account, CarbonImmutable $verifiedAt): array
     {
         $row = $account->row;
-        $email = trim($row->string('email'));
+        $email = UserEmails::normalize($row->string('email'));
+        if ($email !== trim($row->string('email'))) {
+            $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, self::SOURCE, $row->id(), 'email dikecilkan'));
+        }
 
         return [
             'name' => $this->nameOf($context, $account, $email),
             'email' => $email,
             'password' => $row->string('password'),
             'remember_token' => null,
-            // Keputusan builder 2 dan 3: pendaftar tetap aktif tapi belum terverifikasi; hanya Diblokir dan status asing nonaktif.
+            // BR-IAM-05 — hanya Diblokir dan status asing nonaktif; pendaftar tetap aktif tapi belum terverifikasi (keputusan builder 2 dan 3).
             'is_active' => $account->isRegistrant() || $account->status === 'Aktif',
-            // BR-IAM-05 — akun lama yang sudah aktif dianggap terverifikasi; pendaftar tidak.
+            // Desain §5.4 — akun lama yang sudah aktif dianggap terverifikasi; pendaftar tidak.
             'email_verified_at' => $row->utcDateTime('email_verified_at') ?? ($account->isRegistrant() ? null : $verifiedAt),
             'created_at' => $row->utcDateTime('created_at'),
             'updated_at' => $row->utcDateTime('updated_at'),
