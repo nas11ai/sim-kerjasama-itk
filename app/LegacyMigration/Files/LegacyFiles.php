@@ -27,7 +27,17 @@ final class LegacyFiles
         private readonly string $sourceRoot,
         private readonly Filesystem $disk,
         private readonly MigrationReport $report,
+        private readonly string $diskName = PrivateUploadDisk::NAME,
+        private readonly string $prefix = 'legacy/',
     ) {}
+
+    /**
+     * Salinan dengan sumber dan laporan yang sama, menulis ke disk lain di bawah awalan sendiri.
+     */
+    public function onDisk(string $diskName, string $prefix): self
+    {
+        return new self($this->sourceRoot, Storage::disk($diskName), $this->report, $diskName, $prefix);
+    }
 
     public static function fromConfig(MigrationReport $report): self
     {
@@ -40,9 +50,17 @@ final class LegacyFiles
     }
 
     /**
-     * @return string|null jalur file di disk v2 (legacy/...), atau null bila kolomnya kosong atau file tidak disalin
+     * @return string|null jalur file di disk tujuan (legacy/...), atau null bila kolomnya kosong atau file tidak disalin
      */
     public function import(string $step, LegacyRow $row, string $column, FileRule $rule): ?string
+    {
+        return $this->importFile($step, $row, $column, $rule)?->path;
+    }
+
+    /**
+     * @return ImportedFile|null salinan di disk tujuan, atau null bila kolomnya kosong atau file tidak disalin
+     */
+    public function importFile(string $step, LegacyRow $row, string $column, FileRule $rule): ?ImportedFile
     {
         $path = $row->nullableString($column);
         if ($path === null || $path === '') {
@@ -61,7 +79,7 @@ final class LegacyFiles
             return null;
         }
 
-        $target = 'legacy/'.substr($path, strlen('private/'));
+        $target = $this->prefix.substr($path, strlen('private/'));
         $this->record($row, $column, [
             'source_path' => $path,
             'target_path' => $target,
@@ -70,7 +88,7 @@ final class LegacyFiles
             'status' => $check->status,
         ]);
 
-        return $target;
+        return new ImportedFile($target, $check->bytes, strtolower(pathinfo($path, PATHINFO_EXTENSION)));
     }
 
     private function inspect(string $path, FileRule $rule): FileCheck
@@ -110,6 +128,7 @@ final class LegacyFiles
             'source_table' => $row->table(),
             'source_id' => $row->id(),
             'source_column' => $column,
+            'target_disk' => $this->diskName,
             ...$values,
         ]);
     }

@@ -2,6 +2,7 @@
 
 use App\LegacyMigration\Exceptions\InvalidStorageRoot;
 use App\LegacyMigration\Files\AvatarRule;
+use App\LegacyMigration\Files\DocumentRule;
 use App\LegacyMigration\Files\LegacyFiles;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\Report\FindingCode;
@@ -126,4 +127,30 @@ it('builds from the configured root', function () {
     putLegacy('private/a.png', pngBytes());
 
     expect(LegacyFiles::fromConfig($this->report)->import('profil', avatarRow('private/a.png'), 'avatar_file_path', new AvatarRule))->toBe('legacy/a.png');
+});
+
+it('returns the copied path, size, and extension', function () {
+    putLegacy('private/books/4/a.PDF', 'abc');
+    $file = legacyContext()->files->importFile('luaran', LegacyRow::of('books', (object) ['id' => 4, 'file_path' => 'private/books/4/a.PDF']), 'file_path', new DocumentRule);
+
+    expect($file->path)->toBe('legacy/books/4/a.PDF')->and($file->bytes)->toBe(3)->and($file->extension)->toBe('pdf')
+        ->and(DB::table('legacy_files')->value('target_disk'))->toBe('local');
+});
+
+it('copies onto another disk under its own prefix', function () {
+    $public = Storage::fake('public');
+    putLegacy('private/post_files/2/b.pdf', 'xy');
+    $file = legacyContext()->files->onDisk('public', 'announcements/legacy/')->importFile('pengumuman', LegacyRow::of('post_files', (object) ['id' => 2, 'file_path' => 'private/post_files/2/b.pdf']), 'file_path', new DocumentRule);
+
+    expect($file->path)->toBe('announcements/legacy/post_files/2/b.pdf')->and($public->exists($file->path))->toBeTrue()
+        ->and(DB::table('legacy_files')->where('source_id', 2)->value('target_disk'))->toBe('public');
+});
+
+it('keeps import() returning the path only', function () {
+    putLegacy('private/books/5/c.pdf', 'abc');
+    $files = legacyContext()->files;
+
+    expect($files->import('luaran', LegacyRow::of('books', (object) ['id' => 5, 'file_path' => 'private/books/5/c.pdf']), 'file_path', new DocumentRule))->toBe('legacy/books/5/c.pdf')
+        ->and($files->import('luaran', LegacyRow::of('books', (object) ['id' => 6, 'file_path' => null]), 'file_path', new DocumentRule))->toBeNull()
+        ->and($files->importFile('luaran', LegacyRow::of('books', (object) ['id' => 6, 'file_path' => '']), 'file_path', new DocumentRule))->toBeNull();
 });

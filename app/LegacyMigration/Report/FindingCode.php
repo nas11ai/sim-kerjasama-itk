@@ -28,6 +28,12 @@ enum FindingCode: string
     case UnsentDraft = 'unsent_draft';
     case EmptyRow = 'empty_row';
     case OperatorFollowUp = 'operator_follow_up';
+    case InactiveRow = 'inactive_row';
+    case NotMigrated = 'not_migrated';
+    case InvariantViolation = 'invariant_violation';
+    case AcceptedException = 'accepted_exception';
+    case UnexplainedDifference = 'unexplained_difference';
+    case OwnerSample = 'owner_sample';
 
     /**
      * Judul bagian laporan.
@@ -56,6 +62,12 @@ enum FindingCode: string
             self::UnsentDraft => 'Draf belum dikirim, tidak dipindah',
             self::EmptyRow => 'Baris tanpa isi, tidak dipindah',
             self::OperatorFollowUp => 'Tindak lanjut operator',
+            self::InactiveRow => 'Baris nonaktif di v1, tidak dipindah',
+            self::NotMigrated => 'Tidak dipindah menurut keputusan migrasi',
+            self::InvariantViolation => 'Pelanggaran invarian v2',
+            self::AcceptedException => 'Pengecualian yang diterima',
+            self::UnexplainedDifference => 'Selisih tanpa penjelasan',
+            self::OwnerSample => 'Contoh uji pemilik',
         };
     }
 }

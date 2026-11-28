@@ -95,3 +95,12 @@ it('escapes pipes, newlines and backticks in table cells and list items', functi
     expect($markdown)->toContain('a\|b c\`d')->not->toContain("a|b\n")
         ->and($markdown)->toContain('| s | a\|b | 1 | c\`d | 1 |');
 });
+
+it('labels every new finding code', function () {
+    expect(FindingCode::InactiveRow->label())->toBe('Baris nonaktif di v1, tidak dipindah')
+        ->and(FindingCode::NotMigrated->label())->toBe('Tidak dipindah menurut keputusan migrasi')
+        ->and(FindingCode::InvariantViolation->label())->toBe('Pelanggaran invarian v2')
+        ->and(FindingCode::AcceptedException->label())->toBe('Pengecualian yang diterima')
+        ->and(FindingCode::UnexplainedDifference->label())->toBe('Selisih tanpa penjelasan')
+        ->and(FindingCode::OwnerSample->label())->toBe('Contoh uji pemilik');
+});
