@@ -70,7 +70,7 @@ Bila kata sandi compose diubah, tambahkan `-e LEGACY_DB_PASSWORD=...` sebelum `r
 
 Target diambil dari `DB_*` di `.env` (`DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`). Bila
 target berbeda dari `.env`, timpa dengan `-e`. Target harus sudah dimigrasi (`php artisan migrate`) dan kosong:
-`legacy:migrate` menolak jalan bila `legacy_id_maps` atau `form_submissions` berisi baris. Contoh dengan port
+`legacy:migrate` menolak jalan bila `legacy_id_maps`, `legacy_files`, atau `form_submissions` berisi baris. Contoh dengan port
 dan database target yang berbeda dari `.env`:
 
 ```bash
@@ -102,6 +102,14 @@ $R php artisan db:seed --class=ReferenceDataSeeder --force
 $R php artisan legacy:migrate
 ```
 
+**Sebelum setiap jalan ulang**, kosongkan juga `storage/app/private/legacy/` bersamaan dengan membuat ulang database
+(`rm -rf storage/app/private/legacy/`). File disalin di luar transaksi database, dan `migrate:fresh` tidak
+menghapusnya; sisa salinan lama berisi data pribadi dan tidak boleh tertinggal.
+
+**Hari pindah.** Runner menulis file ke `storage/app/private/legacy/` milik repo yang di-mount. Agar file itu
+dilayani aplikasi produksi, jalankan runner dari checkout produksi (storage-nya dipakai langsung), atau pindahkan
+folder `legacy/` itu ke storage aplikasi produksi bersama manifest `legacy_files` yang sudah ada di database.
+
 Langkah berjalan menurut urutan FK: `organisasi`, `komponen-rab`, `skema`, `pengguna`, `profil`, `reviewer`.
 Langkah menulis lewat `DB::table()` tanpa Action, event, atau notifikasi (ADR 0020), jadi tidak ada email terkirim.
 Password lama tetap berlaku karena hash bcrypt v1 disalin apa adanya; pengguna masuk lewat form login v2.
@@ -124,7 +132,8 @@ untuk tiap skema AKTIF v1; entri yang masih `null` menghentikan langkah `skema` 
    (turunan dilaporkan `derived_value`); semua id baris v1 orang itu dipetakan ke satu reviewer v2.
 6. Skema berkode `V1-<id>`; skema nonaktif tanpa baris di `schemes.php` memakai nilai turunan pengajuan v1 (`derived_value`).
 7. TKT yang diizinkan skema = gabungan rentang v1 ("4-6" menjadi 4, 5, 6; "-" berarti tidak ada).
-8. Arsip `users` membuang `password`, `remember_token`, `last_session_id`, `session_expires_at`.
+8. Email dikecilkan (login v2 membedakan huruf besar kecil; temuan `derived_value` "email dikecilkan"); dua pengguna yang
+   bertabrakan setelah dikecilkan menghentikan langkah `pengguna` dengan daftar id. Arsip `users` membuang `password`, `remember_token`, `last_session_id`, `session_expires_at`.
 9. Fokus riset dan jenis luaran dimigrasikan di MIG-3 bersama pengajuan.
 
 **Membaca kode temuan.** Tiap bagian laporan `migrate-*.md` memakai nama kodenya; yang baru di MIG-2:
@@ -150,7 +159,8 @@ belum dilakukan.
 Unggahan v1 (mis. foto profil) hidup di storage v1, bukan di database. Migrasi menyalinnya dari salinan
 hanya-baca, jadi runner tidak pernah menyentuh storage v1 yang asli.
 
-1. Di server v1 salin storage ke mesin lokal. Perintah ini bisa diulang; pada hari pindah cukup jalankan lagi:
+1. Di mesin migrasi, tarik storage dari server v1 (rsync berjalan di mesin migrasi dan membaca dari v1; tidak ada
+   yang dipasang atau dijalankan di server v1). Perintah ini bisa diulang; pada hari pindah cukup jalankan lagi:
 
    ```bash
    rsync -a --delete <user>@<server-v1>:/path/simpas/storage/app/private/ /path/lokal/storage-v1/private/
