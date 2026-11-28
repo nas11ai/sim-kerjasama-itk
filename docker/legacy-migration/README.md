@@ -249,8 +249,10 @@ Delapan langkah sesudah MIG-3, semuanya lewat `DB::table()` (ADR 0020). Rencana:
 
 1. **Putaran untuk review berjalan ditulis**, mengikuti backfill rilis P1. Ini menyimpang dari desain §5 butir 9 (operator
    membuka putaran manual): v2 tidak punya aksi operator untuk itu, dan pengajuan tanpa putaran tidak pernah siap diputuskan.
-   Menunggu Persetujuan mendapat satu putaran penilaian berjalan; Telah Direvisi mendapat putaran pemeriksaan berjalan untuk
-   pemegang catatan terbuka (tanpa catatan terbuka putaran itu langsung siap). Pengajuannya tetap masuk daftar tindak lanjut.
+   Menunggu Persetujuan mendapat satu putaran penilaian berjalan; bila semua reviewernya sudah mengirim lembar, putaran itu
+   langsung disimpulkan siap diputuskan, karena di v2 hanya peserta terakhir yang menekan Selesai yang menyimpulkannya. Telah
+   Direvisi mendapat putaran pemeriksaan berjalan untuk pemegang catatan terbuka (tanpa catatan terbuka putaran itu langsung
+   siap). Pengajuannya tetap masuk daftar tindak lanjut.
 2. Form Evaluasi proposal: satu per jenis yang punya komponen, `"Evaluasi Proposal {jenis} (v1)"`; versi 1 = komponen Tidak
    Aktif, versi berikutnya = komponen Aktif. Satu field radio per indikator, deskripsi `"{komponen}: {indikator}"`. Wajib bila
    komponen dan indikatornya Aktif dan versinya satu skema; komponen per skema (BIMA) berakhiran nama skema dan tidak wajib.
