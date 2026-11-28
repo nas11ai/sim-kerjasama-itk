@@ -191,11 +191,12 @@ it('does not insert a reviewer whose tenure cannot be derived', function () {
     reviewerRow(6, 50, 'y', 1, ['created_at' => null, 'updated_at' => null]);
     $context = runReviewers();
 
+    $invalid = array_map(static fn ($finding) => [$finding->sourceId, $finding->detail], $context->report->findingsOf(FindingCode::InvalidValue));
     expect(Reviewer::count())->toBe(0)
-        ->and(ids($context->report, FindingCode::InvalidValue))->toContain(6)
-        ->and($context->report->findingsOf(FindingCode::InvalidValue)[array_key_last($context->report->findingsOf(FindingCode::InvalidValue))]->detail)->toBe('masa tugas tidak dapat diturunkan')
+        ->and($invalid)->toBe([[6, 'tahun tidak sah'], [7, 'tahun tidak sah'], [6, 'masa tugas tidak dapat diturunkan']])
         ->and($context->ids->find('reviewers', 6, 'reviewers'))->toBeNull()
-        ->and($context->ids->find('reviewers', 7, 'reviewers'))->toBeNull();
+        ->and($context->ids->find('reviewers', 7, 'reviewers'))->toBeNull()
+        ->and(array_last(json_decode($context->report->toJson(), true)['counts']))->toMatchArray(['source_rows' => 2, 'target_rows' => 0]);
 });
 
 it('closes the tenure at its start when no end can be derived', function () {

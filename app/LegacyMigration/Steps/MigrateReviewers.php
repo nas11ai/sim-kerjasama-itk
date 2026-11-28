@@ -42,11 +42,12 @@ final class MigrateReviewers implements Step
         $context->archive->archive(self::SOURCE, $originals);
 
         $people = $this->tenures($context, $originals, $activeStatusIds);
+        $created = 0;
         foreach ($people as $profileId => $tenure) {
-            $this->migrate($context, $profileId, $tenure);
+            $created += $this->migrate($context, $profileId, $tenure) ? 1 : 0;
         }
         $this->roleWriter->flush();
-        $context->report->count(new RowCount(self::NAME, self::SOURCE, count($originals), self::SOURCE, count($people)));
+        $context->report->count(new RowCount(self::NAME, self::SOURCE, count($originals), self::SOURCE, $created));
     }
 
     /**
@@ -76,13 +77,13 @@ final class MigrateReviewers implements Step
         return $people;
     }
 
-    private function migrate(MigrationContext $context, int $profileId, ReviewerTenure $tenure): void
+    private function migrate(MigrationContext $context, int $profileId, ReviewerTenure $tenure): bool
     {
         $start = $tenure->start();
         if ($start === null) {
             $context->report->add(new Finding(self::NAME, FindingCode::InvalidValue, self::SOURCE, $tenure->smallestId(), 'masa tugas tidak dapat diturunkan'));
 
-            return;
+            return false;
         }
         $userId = $this->userIdOf($profileId);
         $reviewerId = DB::table(self::SOURCE)->insertGetId([
@@ -101,6 +102,8 @@ final class MigrateReviewers implements Step
         if ($tenure->isDerived()) {
             $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, self::SOURCE, $tenure->smallestId(), 'masa tugas diturunkan, tanpa baris Aktif bertahun sah'));
         }
+
+        return true;
     }
 
     private function userIdOf(int $profileId): int
