@@ -23,12 +23,14 @@ final class TypeUsage
     ) {}
 
     /**
+     * $step null: dibaca ulang oleh langkah sesudah form-v1, jadi temuan nama monev tidak dicatat dua kali.
+     *
      * @return array<int, TypeUsage> kunci = id submission_types v1, termasuk jenis tanpa pengajuan
      */
-    public static function read(MigrationContext $context, string $step): array
+    public static function read(MigrationContext $context, ?string $step): array
     {
         $monevPercents = self::monevPercents($context, $step);
-        $fields = self::fileFields($context, $step);
+        $fields = self::fileFields($context);
 
         $usages = [];
         foreach ($context->source->table('submission_types')->orderBy('id')->get() as $row) {
@@ -92,13 +94,13 @@ final class TypeUsage
     /**
      * @return array<int, int|null> id monev => persen
      */
-    private static function monevPercents(MigrationContext $context, string $step): array
+    private static function monevPercents(MigrationContext $context, ?string $step): array
     {
         $out = [];
         foreach ($context->source->table('monevs')->orderBy('id')->get() as $row) {
             $monev = LegacyRow::of('monevs', $row);
             $out[$monev->id()] = MonevPercent::of($monev->string('nama'));
-            if ($out[$monev->id()] === null) {
+            if ($out[$monev->id()] === null && $step !== null) {
                 $context->report->add(new Finding($step, FindingCode::InvalidValue, 'monevs', $monev->id(), 'nama monev tanpa 70/100'));
             }
         }
@@ -109,7 +111,7 @@ final class TypeUsage
     /**
      * @return array<int, FileTypeField> id file type => field
      */
-    private static function fileFields(MigrationContext $context, string $step): array
+    private static function fileFields(MigrationContext $context): array
     {
         $isUrl = [];
         foreach ($context->source->table('file_type_formats')->get() as $row) {
