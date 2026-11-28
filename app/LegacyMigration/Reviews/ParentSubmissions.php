@@ -12,20 +12,20 @@ use Illuminate\Support\Facades\DB;
 final class ParentSubmissions
 {
     /**
-     * @param  array<int, array{status: string, period: ?int, step: ?int, created: CarbonImmutable, updated: CarbonImmutable, user: int}>  $rows  id v2 =>
+     * @param  array<int, array{status: string, period: ?int, step: ?int, created: CarbonImmutable, updated: CarbonImmutable, user: int, legacy: int}>  $rows  id v2 =>
      */
     private function __construct(private readonly array $rows) {}
 
     public static function load(): self
     {
         $rows = [];
-        $columns = ['id', 'status', 'submission_period_id', 'form_phase_detail_id', 'created_at', 'updated_at', 'submitted_by'];
+        $columns = ['id', 'legacy_id', 'status', 'submission_period_id', 'form_phase_detail_id', 'created_at', 'updated_at', 'submitted_by'];
         foreach (DB::table('form_submissions')->whereNotNull('legacy_id')->whereNull('parent_submission_id')->get($columns) as $raw) {
             $row = LegacyRow::of('form_submissions', $raw);
             $created = CarbonImmutable::parse($row->string('created_at'));
             $rows[$row->id()] = [
                 'status' => $row->string('status'), 'period' => $row->nullableInt('submission_period_id'), 'step' => $row->nullableInt('form_phase_detail_id'),
-                'created' => $created, 'updated' => CarbonImmutable::parse($row->nullableString('updated_at') ?? $row->string('created_at')), 'user' => $row->int('submitted_by'),
+                'created' => $created, 'updated' => CarbonImmutable::parse($row->nullableString('updated_at') ?? $row->string('created_at')), 'user' => $row->int('submitted_by'), 'legacy' => $row->int('legacy_id'),
             ];
         }
 
@@ -33,7 +33,7 @@ final class ParentSubmissions
     }
 
     /**
-     * @return array{status: string, period: ?int, step: ?int, created: CarbonImmutable, updated: CarbonImmutable, user: int}|null
+     * @return array{status: string, period: ?int, step: ?int, created: CarbonImmutable, updated: CarbonImmutable, user: int, legacy: int}|null
      */
     public function find(int $id): ?array
     {
@@ -41,7 +41,7 @@ final class ParentSubmissions
     }
 
     /**
-     * @return array<int, array{status: string, period: ?int, step: ?int, created: CarbonImmutable, updated: CarbonImmutable, user: int}>
+     * @return array<int, array{status: string, period: ?int, step: ?int, created: CarbonImmutable, updated: CarbonImmutable, user: int, legacy: int}>
      */
     public function all(): array
     {
