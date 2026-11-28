@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\LegacyMigration\SchemeLimits;
 use App\Models\FormSubmission;
 use App\Models\InvitationToken;
 use App\Models\ReviewerFormAssignment;
@@ -35,6 +36,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Berkas batas skema v1 hanya dibaca saat migrasi meminta SchemeLimits.
+        $this->app->bind(SchemeLimits::class, fn () => SchemeLimits::fromFile(database_path('legacy/schemes.php')));
         $this->app->bind(StorageService::class, fn () => new S3StorageService(
             config('filesystems.default') === 'local' ? 'local' : 's3'
         ));

@@ -21,6 +21,14 @@ final readonly class RuleValue
     }
 
     /**
+     * Hanya int PHP sungguhan; angka bertanda kutip ('5') ditolak supaya salah ketik di berkas aturan terlihat.
+     */
+    public function int(): ?int
+    {
+        return is_int($this->value) ? $this->value : null;
+    }
+
+    /**
      * @return array<array-key, self>|null null bila nilainya bukan array
      */
     public function entries(): ?array

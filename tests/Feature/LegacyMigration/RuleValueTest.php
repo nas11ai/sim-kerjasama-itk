@@ -17,3 +17,10 @@ it('wraps every array entry and keeps its key', function () {
         ->and($entries[7]->isNull())->toBeTrue()
         ->and((new RuleValue('x'))->entries())->toBeNull();
 });
+
+it('returns an int only for a real PHP int', function () {
+    expect((new RuleValue(5))->int())->toBe(5)
+        ->and((new RuleValue('5'))->int())->toBeNull()
+        ->and((new RuleValue(5.0))->int())->toBeNull()
+        ->and((new RuleValue(null))->int())->toBeNull();
+});
