@@ -110,7 +110,8 @@ menghapusnya; sisa salinan lama berisi data pribadi dan tidak boleh tertinggal.
 dilayani aplikasi produksi, jalankan runner dari checkout produksi (storage-nya dipakai langsung), atau pindahkan
 folder `legacy/` itu ke storage aplikasi produksi bersama manifest `legacy_files` yang sudah ada di database.
 
-Langkah berjalan menurut urutan FK: `organisasi`, `komponen-rab`, `skema`, `pengguna`, `profil`, `reviewer`.
+Langkah berjalan menurut urutan FK: `organisasi`, `komponen-rab`, `skema`, `pengguna`, `profil`, `reviewer` (MIG-2),
+lalu `form-v1`, `periode`, `pengajuan`, `anggota`, `mahasiswa`, `mitra`, `rab`, `target-luaran` (MIG-3).
 Langkah menulis lewat `DB::table()` tanpa Action, event, atau notifikasi (ADR 0020), jadi tidak ada email terkirim.
 Password lama tetap berlaku karena hash bcrypt v1 disalin apa adanya; pengguna masuk lewat form login v2.
 
@@ -154,6 +155,59 @@ kosong): kode keluar 0, durasi 3 detik. Hitungan sumber ke target: `faculties` 7
 skema aktif dana 1, anggota tak dibatasi, durasi 12; NIDN id yang lebih besar dari tiap pasangan dikosongkan); nilai
 itu tidak di-commit. `rejected_file` belum teramati karena storage v1 belum disalin. Cek login dengan akun nyata
 belum dilakukan.
+
+## MIG-3: Form v1, periode, pengajuan
+
+Delapan langkah sesudah MIG-2, semuanya lewat `DB::table()` (ADR 0020):
+
+| Langkah | Isi |
+| --- | --- |
+| `form-v1` | Satu Form pengajuan per jenis pengajuan v1, satu tahap per jenis, versi 1, aktif dan terbit. Struktur diturunkan dari data (`monevs`, `file_types`). |
+| `periode` | Periode v1 dengan nama, Batas Pengiriman, tanggal lain, dan pakuan tahap ke versi 1. |
+| `pengajuan` | `form_submissions` dalam keadaan akhir (dengan `legacy_id`), isian, dan berkas proposal. |
+| `anggota`, `mahasiswa`, `mitra` | `research_members`, `student_members`, mitra pengajuan. |
+| `rab`, `target-luaran` | `budget_line_items` dan target luaran. |
+
+**Berkas tanggal.** `database/legacy/period_dates.php` memuat Batas Evaluasi, Batas Revisi, Batas Akhir, dan tanggal tiap
+siklus monev untuk enam periode v1 yang masih aktif (#24, #25, #27, #28, #29, #32). Hanya id, tanpa data pribadi. Nilai
+yang masih `null` menghentikan langkah `periode` dengan daftar id dan kunci yang kosong (tugas P9 di
+[`keputusan-pemilik.md`](../../docs/plans/keputusan-pemilik.md)). Periode tidak aktif tidak perlu: tanggalnya diturunkan.
+
+**Keputusan builder MIG-3 (pemilik boleh membalik, tugas P10):**
+
+1. Tahap per jenis: Pengajuan (dinilai), Laporan Monev 1..n (dinilai), Unggah Luaran (tidak dinilai). Siklus = urutan persen
+   monev yang dipakai jenis itu: Penelitian, Pengabdian, Penelitian Kemitraan punya Monev I (70%) dan II (100%); Penelitian
+   Berbasis Luaran hanya 100% (Monev I); BIMA dan Pengmas Kemitraan 2026 tanpa monev.
+2. File tambahan tanpa persen masuk Form monev terakhir jenis itu; bila jenis itu tidak punya monev dibuat satu Laporan Monev I.
+3. Field Form pengajuan v1 sama untuk semua jenis; hanya Judul dan Skema wajib. `jumlah_anggota`, `jumlah_lab`,
+   `jumlah_mahasiswa`, `batas_pengecualian` hanya diarsip.
+4. `trl_id` kosong; kategori TKT v1 menjadi isian teks "Kategori TKT (v1)".
+5. Form, tahap, dan langkah v1 aktif dan terbit, berstempel waktu pengajuan v1 tertua (BR-FE-11).
+6. Periode: nama di-trim, nama ganda diberi akhiran `(v1 #<id>)`; aktif bila `last_progress_time` (jam Makassar) masih di
+   depan; periode tidak aktif punya semua tanggal tertutup. `can_update_luaran`, `can_update_member`, kuota kategori hanya diarsip.
+7. Setiap pasangan (periode, tahap tertaut) dipaku ke versi 1.
+8. Status menurut tabel desain §6.4; Disetujui dengan `is_submitted = 0` ditulis terkirim (`derived_value`); status lain dengan
+   `is_submitted = 0` selain "Menunggu Persetujuan" dilaporkan `unknown_status` dan dilewati.
+9. Anggota: pengusul tidak menjadi anggota; Disetujui dan Anggota `active`, Menunggu dan Ditolak `inactive`; pasangan ganda digabung.
+10. Mitra: jabatan, alamat, telepon masuk `description`; mitra tanpa nama dilewati (`invalid_value`).
+11. Target luaran dipetakan ke kode `output_type_definitions`; nama lain `invalid_value` dan dilewati.
+12. File dokumen: ekstensi yang bisa dieksekusi server atau browser ditolak (`rejected_file`); tanpa batas ukuran.
+
+BR-SM-01: index unik pengajuan aktif mengecualikan baris ber-`legacy_id`, tetapi penjaga PHP tetap menghitungnya, jadi peneliti
+yang punya pengajuan v1 aktif tetap tidak bisa mengirim pengajuan v2 kedua ke skema yang sama.
+
+**Latihan MIG-3 2026-11-28 pada dump asli** (target `simpas_migrasi` kosong, storage v1 berupa direktori kosong): kode
+keluar 0, durasi 10 detik. Hitungan sumber ke target: `submission_types` 6 ke 6 tahap (19 langkah: 6 Pengajuan, 7 Laporan
+Monev, 6 Unggah Luaran), `submission_periods` 29 ke 29, `submissions` 2.173 ke 2.173 (Disetujui 1.907, Ditolak 163, Perlu
+Revisi 57, Dikirim Ulang 9, draf 25, Dikirim 10, Sedang Dinilai 2), `submission_members` 5.585 ke 3.554 anggota (2.022 ketua
+menjadi `submitted_by`, 9 pasangan ganda digabung), `submission_student_members` 7.011 ke 6.953 (58 baris pada 46 NIM ganda
+dilewati), `submission_partners` 2.793 ke 2.777 (16 tanpa nama), `submission_budget_plans` 27.403 ke 27.403,
+`submission_outers` 1.179 ke 1.179. Temuan MIG-3: `missing_file` 1.813 (semua proposal, karena storage kosong),
+`derived_value` 10 (6 Disetujui tanpa `is_submitted`, 4 nama periode ganda), `duplicate_row` 67, `invalid_value` 24 (16 mitra
+tanpa nama, 7 RAB dengan item atau satuan lebih dari 191 karakter dipotong, 1 RAB dengan total berbeda dari volume kali harga).
+Latihan menemukan satu bug: item RAB 238 karakter melebihi kolom v2 (191) dan menggagalkan langkah `rab`; kini dipotong dan
+dilaporkan, baris utuhnya tetap di `legacy_records`. Tanggal periode, batas skema, dan pilihan NIDN pada latihan itu hanya
+nilai sementara yang tidak di-commit.
 
 ## File v1
 
