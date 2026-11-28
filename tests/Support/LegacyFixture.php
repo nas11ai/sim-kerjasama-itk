@@ -16,6 +16,7 @@ use App\LegacyMigration\Report\MigrationReport;
 use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\Step;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
@@ -145,7 +146,7 @@ function legacyStorageRoots(?string $add = null): array
     if (!$registered) {
         $registered = true;
         register_shutdown_function(static function () use (&$roots): void {
-            $files = new Illuminate\Filesystem\Filesystem;
+            $files = new Filesystem;
             foreach ($roots as $root) {
                 $files->deleteDirectory($root);
             }
