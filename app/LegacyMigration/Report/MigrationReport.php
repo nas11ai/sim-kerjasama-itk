@@ -57,6 +57,11 @@ final class MigrationReport
         $this->failures[] = ['step' => $step, 'message' => $message];
     }
 
+    public function hasFailures(): bool
+    {
+        return $this->failures !== [];
+    }
+
     /**
      * @return list<Finding>
      */
