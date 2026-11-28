@@ -36,7 +36,20 @@ final class RuleBook
             throw InvalidRule::file('berkas tidak ditemukan');
         }
 
-        $sections = (new RuleValue(require $path))->entries() ?? throw InvalidRule::file('harus mengembalikan array');
+        return self::fromValue(new RuleValue(require $path));
+    }
+
+    /**
+     * @param  array<string, array<string, array<int, string|array<string, array<string, string>|string|null>>>>  $sections  bagian 'skip' dan 'fix' seperti di rules.php
+     */
+    public static function fromArray(array $sections): self
+    {
+        return self::fromValue(new RuleValue($sections));
+    }
+
+    private static function fromValue(RuleValue $value): self
+    {
+        $sections = $value->entries() ?? throw InvalidRule::file('harus mengembalikan array');
 
         return new self(
             self::parseSkip($sections['skip'] ?? new RuleValue(null)),

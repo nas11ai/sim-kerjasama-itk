@@ -93,7 +93,7 @@ function fakeStep(string $name, array &$ran): Step
     };
 }
 
-function legacyContext(?MigrationReport $report = null): MigrationContext
+function legacyContext(?MigrationReport $report = null, ?RuleBook $rules = null): MigrationContext
 {
     $report ??= new MigrationReport;
 
@@ -102,7 +102,7 @@ function legacyContext(?MigrationReport $report = null): MigrationContext
         app(IdMap::class),
         new ArchiveWriter($report),
         $report,
-        RuleBook::empty(),
+        $rules ?? RuleBook::empty(),
         new LegacyFiles(legacyStorage(), Storage::fake('local'), $report),
     );
 }
