@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
 use App\LegacyMigration\Exceptions\MissingMapping;
 use App\LegacyMigration\IdMap;
 
@@ -22,4 +24,19 @@ it('sees rows recorded after its cache was loaded', function () {
     $map->record('users', 1, 'users', 9);
 
     expect($map->find('users', 1, 'users'))->toBe(9);
+});
+
+it('records 501 mappings and finds the last one', function () {
+    $map = app(IdMap::class);
+    $map->recordMany('t', 'u', array_combine(range(1, 501), range(1001, 1501)));
+
+    expect($map->find('t', 501, 'u'))->toBe(1501)
+        ->and(DB::table('legacy_id_maps')->count())->toBe(501);
+});
+
+it('fails on recording the same pair twice', function () {
+    $map = app(IdMap::class);
+    $map->record('users', 1, 'users', 1);
+
+    expect(fn () => $map->record('users', 1, 'users', 2))->toThrow(QueryException::class);
 });

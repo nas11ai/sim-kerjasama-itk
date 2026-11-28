@@ -2,6 +2,7 @@
 
 namespace App\LegacyMigration;
 
+use App\LegacyMigration\Exceptions\DuplicateStepName;
 use App\LegacyMigration\Exceptions\TargetNotEmpty;
 use App\LegacyMigration\Exceptions\UnknownStep;
 use App\LegacyMigration\Report\MigrationReport;
@@ -36,6 +37,7 @@ final class MigrationRunner
     public function run(array $steps, MigrationContext $context, ?string $until = null): MigrationReport
     {
         try {
+            $this->guardUniqueNames($steps);
             $this->guardKnownStep($steps, $until);
             $this->guardEmptyTarget();
         } catch (Throwable $e) {
@@ -51,6 +53,20 @@ final class MigrationRunner
         }
 
         return $context->report;
+    }
+
+    /**
+     * @param  list<Step>  $steps
+     */
+    private function guardUniqueNames(array $steps): void
+    {
+        $seen = [];
+        foreach ($steps as $step) {
+            if (isset($seen[$step->name()])) {
+                throw DuplicateStepName::named($step->name());
+            }
+            $seen[$step->name()] = true;
+        }
     }
 
     /**

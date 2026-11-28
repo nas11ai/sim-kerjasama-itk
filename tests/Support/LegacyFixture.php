@@ -90,13 +90,15 @@ function fakeStep(string $name, array &$ran): Step
     };
 }
 
-function legacyContext(): MigrationContext
+function legacyContext(?MigrationReport $report = null): MigrationContext
 {
+    $report ??= new MigrationReport;
+
     return new MigrationContext(
         app(LegacySource::class),
         app(IdMap::class),
-        app(ArchiveWriter::class),
-        new MigrationReport,
+        new ArchiveWriter($report),
+        $report,
         RuleBook::empty(),
     );
 }

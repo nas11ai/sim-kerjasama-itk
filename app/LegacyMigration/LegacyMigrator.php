@@ -15,13 +15,12 @@ final readonly class LegacyMigrator
         private StepRegistry $registry,
         private LegacySource $source,
         private IdMap $ids,
-        private ArchiveWriter $archive,
     ) {}
 
     public function migrate(MigrationReport $report, ?string $until): void
     {
         $rules = $this->runner->loadRules($report, database_path('legacy/rules.php'));
-        $context = new MigrationContext($this->source, $this->ids, $this->archive, $report, $rules);
+        $context = new MigrationContext($this->source, $this->ids, new ArchiveWriter($report), $report, $rules);
 
         $this->runner->run($this->registry->steps(), $context, $until);
     }

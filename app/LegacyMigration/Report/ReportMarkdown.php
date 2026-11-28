@@ -43,6 +43,14 @@ final class ReportMarkdown
      */
     private static function row(array $cells): string
     {
-        return '| '.implode(' | ', $cells).' |';
+        return '| '.implode(' | ', array_map(self::escape(...), $cells)).' |';
+    }
+
+    /**
+     * Sel tabel dan isi butir: pipa dan backtick diberi garis miring, baris baru jadi spasi.
+     */
+    public static function escape(string|int $text): string
+    {
+        return str_replace(['|', '`', "\r\n", "\n", "\r"], ['\\|', '\\`', ' ', ' ', ' '], (string) $text);
     }
 }

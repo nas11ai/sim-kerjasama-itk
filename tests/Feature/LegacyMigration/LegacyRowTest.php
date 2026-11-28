@@ -89,3 +89,24 @@ it('rejects a non-scalar cell without naming its value', function () {
     expect(fn () => LegacyRow::of('t', (object) ['id' => 1, 'x' => ['rahasia']])->nullableString('x'))
         ->toThrow(InvalidLegacyValue::class, 't#1.x: bukan nilai skalar');
 });
+
+it('reads a nullable string from ints and nulls', function () {
+    $row = LegacyRow::of('t', (object) ['id' => 1, 'n' => 5, 'z' => null]);
+
+    expect($row->nullableString('n'))->toBe('5')
+        ->and($row->nullableString('z'))->toBeNull();
+});
+
+it('reads booleans from 1/0 in every storage form and rejects other text', function () {
+    $row = LegacyRow::of('t', (object) ['id' => 1, 'a' => '1', 'b' => '0', 'c' => 1, 'd' => 0, 'e' => true, 'f' => false, 'g' => 'ya']);
+
+    expect([$row->bool('a'), $row->bool('b'), $row->bool('c'), $row->bool('d'), $row->bool('e'), $row->bool('f')])
+        ->toBe([true, false, true, false, true, false])
+        ->and(fn () => $row->bool('g'))->toThrow(InvalidLegacyValue::class, 't#1.g: bukan boolean');
+});
+
+it('exports the row as scalars in column order', function () {
+    $row = LegacyRow::of('t', (object) ['id' => 1, 'b' => 'x', 'a' => null, 'c' => 2]);
+
+    expect($row->toArray())->toBe(['id' => 1, 'b' => 'x', 'a' => null, 'c' => 2]);
+});

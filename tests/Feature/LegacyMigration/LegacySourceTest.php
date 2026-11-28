@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Database\QueryException;
 use App\LegacyMigration\LegacySource;
 use Illuminate\Support\Facades\DB;
 
@@ -20,4 +21,22 @@ it('lists only the tables of the current schema', function () {
     DB::connection(LegacySource::CONNECTION)->statement('create table lain.roles (id integer primary key)');
 
     expect(app(LegacySource::class)->tables())->toBe(['users']);
+});
+
+it('refuses writes through the legacy connection once the source is used', function () {
+    legacyFixture('users');
+    app(LegacySource::class)->count('users');
+
+    expect(fn () => DB::connection(LegacySource::CONNECTION)->table('users')->insert(['id' => 1]))
+        ->toThrow(QueryException::class);
+});
+
+it('guards a fresh connection after a purge', function () {
+    legacyFixture('users');
+    app(LegacySource::class)->count('users');
+    legacyFixture('users');
+    app(LegacySource::class)->count('users');
+
+    expect(fn () => DB::connection(LegacySource::CONNECTION)->table('users')->insert(['id' => 1]))
+        ->toThrow(QueryException::class);
 });

@@ -101,7 +101,7 @@ final class MigrationReport
             "# {$this->title}",
             '',
             ...ReportMarkdown::section('Kegagalan', array_map(
-                static fn (array $failure): string => "- {$failure['step']}: {$failure['message']}",
+                static fn (array $failure): string => "- {$failure['step']}: ".ReportMarkdown::escape($failure['message']),
                 $this->failures,
             )),
             ...ReportMarkdown::section('Ringkasan temuan', ReportMarkdown::table(['Kode', 'Jumlah'], $summary)),
@@ -115,7 +115,7 @@ final class MigrationReport
                 array_map(static fn (RowCount $count): array => $count->cells(), $this->counts),
             ),
             ...ReportMarkdown::section('Tidak diperiksa', array_map(
-                static fn (array $item): string => "- {$item['check']}: {$item['detail']}",
+                static fn (array $item): string => "- {$item['check']}: ".ReportMarkdown::escape($item['detail']),
                 $this->notChecked,
             )),
             ...$this->findingSections(),
@@ -148,7 +148,7 @@ final class MigrationReport
         $lines = [];
         foreach (FindingCode::cases() as $code) {
             $lines = [...$lines, ...ReportMarkdown::section("{$code->label()} ({$code->value})", array_map(
-                static fn (Finding $finding): string => "- {$finding->reference()}: {$finding->detail}",
+                static fn (Finding $finding): string => "- {$finding->reference()}: ".ReportMarkdown::escape($finding->detail),
                 $this->findingsOf($code),
             ))];
         }

@@ -1,5 +1,7 @@
 <?php
 
+use App\LegacyMigration\Exceptions\MissingMapping;
+use App\LegacyMigration\Exceptions\DuplicateStepName;
 use App\LegacyMigration\Exceptions\TargetNotEmpty;
 use App\LegacyMigration\Exceptions\UnknownStep;
 use App\LegacyMigration\FailureDescription;
@@ -123,4 +125,23 @@ it('never writes bound values from a database error into the report', function (
 it('keeps the message of its own value-free exceptions only', function () {
     expect(FailureDescription::of(TargetNotEmpty::because('legacy_id_maps')))->toContain('legacy_id_maps sudah berisi baris')
         ->and(FailureDescription::of(new RuntimeException('rahasia@itk.ac.id')))->toBe(RuntimeException::class);
+});
+
+it('refuses two steps with the same name before running any', function () {
+    $ran = [];
+    $context = legacyContext();
+
+    expect(fn () => app(MigrationRunner::class)->run([fakeStep('a', $ran), fakeStep('a', $ran)], $context))
+        ->toThrow(DuplicateStepName::class, 'Nama langkah ganda: a')
+        ->and($ran)->toBe([])
+        ->and($context->report->toMarkdown())->toContain('- persiapan: '.DuplicateStepName::class);
+});
+
+it('names the failing line inside app/LegacyMigration', function () {
+    expect(FailureDescription::of(MissingMapping::for('users', 1, 'users')))
+        ->toMatch('/ di app\/LegacyMigration\/[A-Za-z\/]+\.php:\d+$/');
+});
+
+it('adds no location when no frame lies inside app/LegacyMigration', function () {
+    expect(FailureDescription::of(new RuntimeException('x')))->toBe(RuntimeException::class);
 });

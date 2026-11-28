@@ -85,3 +85,13 @@ it('totals findings per code in FindingCode order and leaves out empty codes', f
     expect($r->totals())->toBe(['duplicate_email' => 2, 'invalid_email' => 1])
         ->and((new MigrationReport)->totals())->toBe([]);
 });
+
+it('escapes pipes, newlines and backticks in table cells and list items', function () {
+    $report = new MigrationReport;
+    $report->add(new Finding('x', FindingCode::InvalidValue, 't', 1, "a|b\nc`d"));
+    $report->count(new RowCount('s', 'a|b', 1, 'c`d', 1));
+    $markdown = $report->toMarkdown();
+
+    expect($markdown)->toContain('a\|b c\`d')->not->toContain("a|b\n")
+        ->and($markdown)->toContain('| s | a\|b | 1 | c\`d | 1 |');
+});
