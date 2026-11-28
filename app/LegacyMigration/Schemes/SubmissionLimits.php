@@ -21,7 +21,12 @@ final class SubmissionLimits
         $submissions = $context->source->table('submissions')->orderBy('id')->get(['id', 'scheme_id', 'total_dana', 'jumlah_anggota']);
 
         foreach ($submissions as $raw) {
-            $row = LegacyRow::of('submissions', $raw);
+            $original = LegacyRow::of('submissions', $raw);
+            // Pelaporan baris yang dilewati dan diperbaiki jadi urusan langkah pengajuan (MIG-3); di sini diam.
+            if ($context->rules->skipReason($original->table(), $original->id()) !== null) {
+                continue;
+            }
+            $row = $context->rules->apply($original);
             $schemeId = $row->nullableInt('scheme_id');
             if ($schemeId === null) {
                 continue;

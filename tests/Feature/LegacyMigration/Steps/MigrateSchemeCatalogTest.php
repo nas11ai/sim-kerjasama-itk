@@ -136,6 +136,20 @@ it('rejects a fractional total_dana', function () {
     expect(fn () => runCatalog())->toThrow(InvalidLegacyValue::class, 'submissions#1.total_dana');
 });
 
+it('lets a fix rule repair a garbage total_dana and a skip rule drop the row', function () {
+    legacyInsert('schemes', [['id' => 20, 'nama' => 'Lama', 'is_active' => 0]]);
+    legacyInsert('submissions', [
+        ['id' => 1, 'scheme_id' => 20, 'total_dana' => 'sepuluh juta', 'jumlah_anggota' => 2],
+        ['id' => 2, 'scheme_id' => 20, 'total_dana' => '5000000', 'jumlah_anggota' => 3],
+        ['id' => 3, 'scheme_id' => 20, 'total_dana' => 'rusak', 'jumlah_anggota' => 9],
+    ]);
+
+    $context = runCatalog([], legacyContext(rules: RuleBook::fromArray(['skip' => ['submissions' => [3 => 'uji']], 'fix' => ['submissions' => [1 => ['total_dana' => null]]]])));
+
+    $scheme = Scheme::findOrFail($context->ids->require('schemes', 20, 'schemes'));
+    expect($scheme->max_budget)->toBe(5_000_000)->and($scheme->max_members)->toBe(3);
+});
+
 it('expands v1 TKT ranges into allowed levels', function () {
     legacyInsert('schemes', [
         ['id' => 20, 'nama' => 'A', 'is_active' => 0],
