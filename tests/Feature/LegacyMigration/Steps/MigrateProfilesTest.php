@@ -128,7 +128,7 @@ it('leaves the photo empty and reports a rejected avatar', function () {
 });
 
 it('creates a minimal pending profile for a profileless registrant', function () {
-    legacyInsert('users', [['id' => 7, 'email' => 'p@itk.test', 'password' => 'x', 'user_status_id' => null, 'role_id' => null]]);
+    legacyInsert('users', [['id' => 7, 'email' => 'p@itk.test', 'password' => 'x', 'user_status_id' => null, 'role_id' => null, 'created_at' => '2025-01-19 13:07:17', 'updated_at' => '2025-02-20 01:00:00']]);
     $context = runProfiles();
 
     $profile = DB::table('user_profiles')->sole();
@@ -136,6 +136,8 @@ it('creates a minimal pending profile for a profileless registrant', function ()
         ->and($profile->verification_status)->toBe('pending')
         ->and($profile->nidn)->toBeNull()
         ->and($profile->organization_id)->toBeNull()
+        ->and($profile->created_at)->toBe('2025-01-19 21:07:17')
+        ->and($profile->updated_at)->toBe('2025-02-20 09:00:00')
         ->and(ids($context->report, FindingCode::UserWithoutProfile))->toBe([7])
         ->and(DB::table('legacy_id_maps')->where('target_table', 'user_profiles')->count())->toBe(0);
 });
@@ -158,6 +160,16 @@ it('skips a profile whose user was skipped and gives that user nothing', functio
 
     expect(DB::table('user_profiles')->count())->toBe(1)
         ->and(ids($context->report, FindingCode::SkippedByRule))->toBe([2, 20]);
+});
+
+it('reports a profile whose user is simply not mapped as an orphan reference, not a rule skip', function () {
+    profileOf(10, 1);
+    legacyInsert('user_profiles', [['id' => 90, 'user_id' => 99, 'nama' => 'Tanpa akun']]);
+    $context = runProfiles();
+
+    expect(DB::table('user_profiles')->count())->toBe(1)
+        ->and(ids($context->report, FindingCode::OrphanReference))->toBe([90])
+        ->and(ids($context->report, FindingCode::SkippedByRule))->toBe([]);
 });
 
 it('does not create a minimal profile when the profile itself was skipped by rule', function () {

@@ -72,7 +72,7 @@ final class MigrateProfiles implements Step
             $row = $context->rules->apply($original);
             $userId = $this->userIdOf($context, $row);
             if ($userId === null) {
-                $context->report->add(new Finding(self::NAME, FindingCode::SkippedByRule, self::SOURCE, $row->id(), 'pengguna dilewati'));
+                $this->reportUnmappedUser($context, $row);
 
                 continue;
             }
@@ -80,6 +80,15 @@ final class MigrateProfiles implements Step
         }
 
         return $scan;
+    }
+
+    private function reportUnmappedUser(MigrationContext $context, LegacyRow $profile): void
+    {
+        $legacyUserId = $profile->nullableInt('user_id');
+        $skipped = $legacyUserId !== null && $context->rules->skipReason('users', $legacyUserId) !== null;
+        $context->report->add($skipped
+            ? new Finding(self::NAME, FindingCode::SkippedByRule, self::SOURCE, $profile->id(), 'pengguna dilewati')
+            : new Finding(self::NAME, FindingCode::OrphanReference, self::SOURCE, $profile->id(), 'pengguna tidak terpetakan'));
     }
 
     private function userIdOf(MigrationContext $context, LegacyRow $row): ?int
@@ -129,13 +138,19 @@ final class MigrateProfiles implements Step
      */
     private function createMinimalProfiles(MigrationContext $context, ProfileScan $scan, array $pending): void
     {
-        foreach ($context->source->table('users')->orderBy('id')->get(['id']) as $raw) {
-            $legacyUserId = LegacyRow::of('users', $raw)->id();
+        foreach ($context->source->table('users')->orderBy('id')->get(['id', 'created_at', 'updated_at']) as $raw) {
+            $legacyUser = LegacyRow::of('users', $raw);
+            $legacyUserId = $legacyUser->id();
             $userId = $context->ids->find('users', $legacyUserId, 'users');
             if ($userId === null || isset($scan->profiledUsers[$legacyUserId])) {
                 continue;
             }
-            DB::table(self::SOURCE)->insert(['user_id' => $userId, 'verification_status' => $this->statusOf($userId, $pending)]);
+            DB::table(self::SOURCE)->insert([
+                'user_id' => $userId,
+                'verification_status' => $this->statusOf($userId, $pending),
+                'created_at' => $legacyUser->utcDateTime('created_at'),
+                'updated_at' => $legacyUser->utcDateTime('updated_at'),
+            ]);
             $context->report->add(new Finding(self::NAME, FindingCode::UserWithoutProfile, 'users', $legacyUserId, 'profil minimal dibuat'));
         }
     }
