@@ -88,6 +88,20 @@ final class MonevForms
     /**
      * @return array{version: int, number: int, hasil: int}|null
      */
+    public function ofVersion(int $versionId): ?array
+    {
+        foreach ($this->versions as $version) {
+            if ($version['version'] === $versionId) {
+                return $version;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{version: int, number: int, hasil: int}|null
+     */
     public function latest(int $typeId, int $monevId): ?array
     {
         $latest = $this->groups[self::key($typeId, $monevId)]['latest'] ?? null;
