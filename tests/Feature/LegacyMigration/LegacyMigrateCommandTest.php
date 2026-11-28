@@ -47,6 +47,19 @@ it('writes a failure entry and exits 1 for an invalid rules file', function () {
     expect(migrateMarkdown())->toContain('- persiapan: '.InvalidRule::class.': berkas aturan: harus mengembalikan array');
 });
 
+it('records an invalid schemes file as a preparation failure', function () {
+    Storage::fake('local');
+    $databasePath = sys_get_temp_dir().'/legacy-db-path-'.uniqid();
+    File::ensureDirectoryExists($databasePath.'/legacy');
+    File::put($databasePath.'/legacy/schemes.php', "<?php return [7 => ['max_budget' => '1 juta', 'max_members' => 3, 'duration_months' => 12]];");
+    app()->useDatabasePath($databasePath);
+
+    $this->artisan('legacy:migrate')->assertExitCode(1);
+
+    File::deleteDirectory($databasePath);
+    expect(migrateMarkdown())->toContain('- persiapan: '.InvalidRule::class);
+});
+
 it('succeeds on an empty target and writes the report', function () {
     Storage::fake('local');
     $this->seed(OrganizationSeeder::class);
