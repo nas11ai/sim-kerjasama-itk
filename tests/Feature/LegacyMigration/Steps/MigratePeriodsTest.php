@@ -193,6 +193,19 @@ it('cuts a long period name so that the name and its duplicate suffix fit the co
         ->and(array_map(static fn ($finding): ?int => $finding->sourceId, $cut))->toBe([16, 18, 19]);
 });
 
+it('[B31-c] suffixes period names that collide after truncation', function () {
+    $prefix = str_repeat('a', 191);
+    legacyInsert('submission_periods', [
+        periodsRow(16, $prefix.'XXXXXXXXX', '2026-03-01 00:00:00', '2026-06-30 17:00:00'),
+        periodsRow(18, $prefix.'YYYYYYYYY', '2026-03-01 00:00:00', '2026-06-30 17:00:00'),
+    ]);
+
+    $context = periodsRun();
+
+    expect(DB::table('submission_periods')->orderBy('id')->pluck('name')->all())->toBe([str_repeat('a', 182).' (v1 #16)', str_repeat('a', 182).' (v1 #18)'])
+        ->and(ids($context->report, FindingCode::DerivedValue))->toBe([16, 18]);
+});
+
 it('reports a linked type that has no migrated phase instead of failing', function () {
     legacyInsert('submission_periods', [periodsRow(16, 'Lama', '2026-03-01 00:00:00', '2026-06-30 17:00:00')]);
     legacyInsert('submissions', [['id' => 11, 'submission_type_id' => 9, 'submission_period_id' => 16, 'created_at' => '2024-01-01 00:00:00']]);

@@ -7,7 +7,7 @@ use Carbon\CarbonImmutable;
 
 /**
  * created_at dan updated_at pengajuan v1. created_at kosong (v1 punya dua) diturunkan berurutan dari updated_at v1,
- * open_time periodenya, lalu jangkar Form v1 (BR-FE-11: tidak pernah lebih muda dari field Form v1); updated_at kosong
+ * open_time periodenya, lalu jangkar Form v1 (BR-FE-11: tidak pernah lebih tua dari jangkar Form v1); updated_at kosong
  * memakai created_at hasilnya. Nilai yang sama dipakai isian dan entri audit submit.
  */
 final readonly class SubmissionTimes
@@ -31,7 +31,11 @@ final readonly class SubmissionTimes
             $periodOpen !== null => [$periodOpen, 'open_time periode'],
             default => [$anchor, 'jangkar Form v1'],
         };
+        // B31 b — created_at turunan tidak pernah lebih tua dari jangkar, supaya Judul tetap wajib (BR-FE-11).
+        if ($from !== null && $at->lt($anchor)) {
+            [$at, $from] = [$anchor, 'jangkar Form v1'];
+        }
 
-        return new self($at, $updated ?? $at, $from);
+        return new self($at, $updated !== null && $updated->gte($at) ? $updated : $at, $from);
     }
 }

@@ -41,9 +41,12 @@ final class SubmissionLookups
             $users[$profile->id()] = $profile->int('user_id');
         }
         $opens = [];
-        foreach ($context->source->table('submission_periods')->get(['id', 'open_time']) as $raw) {
+        // B31 a — berkas aturan seperti langkah periode; temuan lewatinya dicatat di sana.
+        foreach ($context->source->table('submission_periods')->get() as $raw) {
             $period = LegacyRow::of('submission_periods', $raw);
-            $opens[$period->id()] = $period->localDateTime('open_time');
+            if ($context->rules->skipReason('submission_periods', $period->id()) === null) {
+                $opens[$period->id()] = $context->rules->apply($period)->localDateTime('open_time');
+            }
         }
         $levels = [];
         foreach ($context->source->table('level_of_technology_readinesses')->get(['id', 'nama', 'tingkat']) as $raw) {

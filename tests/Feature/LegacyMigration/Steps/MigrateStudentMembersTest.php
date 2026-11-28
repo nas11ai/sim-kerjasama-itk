@@ -3,6 +3,7 @@
 use App\LegacyMigration\IdMap;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\FindingCode;
+use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\Steps\MigrateStudentMembers;
 use App\Models\FormSubmission;
 use App\Models\StudentMember;
@@ -53,6 +54,17 @@ it('writes the v1 study program name for students', function () {
     studentRun();
 
     expect(StudentMember::query()->orderBy('student_id')->pluck('study_program')->all())->toBe(['Teknik Informatika', null]);
+});
+
+it('[B31-d] applies the rule book to study program rows', function () {
+    migStudentFixture();
+    legacyInsert('study_programs', [['id' => 8, 'faculty_id' => 1, 'nama' => 'Fisika']]);
+    legacyInsert('submission_student_members', [studentRow(1, '1111'), studentRow(2, '2222', ['study_program_id' => 8])]);
+    $rules = RuleBook::fromArray(['skip' => ['study_programs' => [7 => 'uji']], 'fix' => []]);
+
+    (new MigrateStudentMembers)->run(legacyContext(rules: $rules));
+
+    expect(StudentMember::query()->orderBy('student_id')->pluck('study_program')->all())->toBe([null, 'Fisika']);
 });
 
 it('reports students of submissions that were not migrated', function () {

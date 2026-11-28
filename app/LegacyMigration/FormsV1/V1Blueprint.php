@@ -10,8 +10,12 @@ final class V1Blueprint
 {
     /**
      * @param  array<int, list<FileTypeField>>  $cycles
+     * @param  array<int, int>  $numbers  persen => nomor siklus
      */
-    private function __construct(private readonly array $cycles) {}
+    private function __construct(
+        private readonly array $cycles,
+        private readonly array $numbers,
+    ) {}
 
     public static function from(TypeUsage $usage): self
     {
@@ -31,7 +35,15 @@ final class V1Blueprint
             $cycles[$number][] = $field;
         }
 
-        return new self($cycles);
+        return new self($cycles, $numbers);
+    }
+
+    /**
+     * Siklus monev untuk persen 70/100 di jenis ini; null bila jenis ini tidak memakai persen itu.
+     */
+    public function cycleOf(int $percent): ?int
+    {
+        return $this->numbers[$percent] ?? null;
     }
 
     /**

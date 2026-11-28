@@ -8,15 +8,25 @@ use Carbon\CarbonImmutable;
 
 /**
  * BR-FE-11/12 — jangkar waktu Form v1 = pengajuan v1 tertua (kolom tersimpan UTC), supaya pengajuan itu melihat semua
- * field dan Judul tetap wajib baginya. Tanpa pengajuan: waktu mulai langkah.
+ * field dan Judul tetap wajib baginya. Tanpa pengajuan: waktu mulai langkah. Berkas aturan berlaku seperti di langkah
+ * pengajuan (B31 d); temuan lewatinya dicatat di sana.
  */
 final class FormV1Anchor
 {
     public static function read(MigrationContext $context): CarbonImmutable
     {
-        $oldest = $context->source->table('submissions')->whereNotNull('created_at')->where('created_at', '>', '1900-01-01')->min('created_at');
-        $parsed = is_string($oldest) ? LegacyRow::of('submissions', (object) ['id' => 0, 'created_at' => $oldest])->utcDateTime('created_at') : null;
+        $oldest = null;
+        foreach ($context->source->table('submissions')->orderBy('id')->get() as $raw) {
+            $original = LegacyRow::of('submissions', $raw);
+            if ($context->rules->skipReason('submissions', $original->id()) !== null) {
+                continue;
+            }
+            $created = $context->rules->apply($original)->utcDateTime('created_at');
+            if ($created !== null && $created->year >= 1900 && ($oldest === null || $created->lt($oldest))) {
+                $oldest = $created;
+            }
+        }
 
-        return $parsed ?? CarbonImmutable::now();
+        return $oldest ?? CarbonImmutable::now();
     }
 }

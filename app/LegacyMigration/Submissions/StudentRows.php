@@ -33,9 +33,13 @@ final class StudentRows
     {
         $text = new ColumnText($context, self::STEP);
         $programs = [];
-        // study_programs sudah diarsip MIG-2: dibaca saja.
-        foreach ($context->source->table('study_programs')->orderBy('id')->get(['id', 'nama']) as $raw) {
-            $row = LegacyRow::of('study_programs', $raw);
+        // study_programs sudah diarsip MIG-2: dibaca saja, dengan berkas aturan (B31 d); temuan lewatinya dicatat di sana.
+        foreach ($context->source->table('study_programs')->orderBy('id')->get() as $raw) {
+            $original = LegacyRow::of('study_programs', $raw);
+            if ($context->rules->skipReason('study_programs', $original->id()) !== null) {
+                continue;
+            }
+            $row = $context->rules->apply($original);
             $programs[$row->id()] = $text->fit($row, 'student_members.study_program', trim($row->string('nama')));
         }
 

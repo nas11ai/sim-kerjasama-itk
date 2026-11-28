@@ -25,6 +25,9 @@ enum FindingCode: string
     case DerivedValue = 'derived_value';
     case UnverifiedRegistration = 'unverified_registration';
     case DuplicateRow = 'duplicate_row';
+    case UnsentDraft = 'unsent_draft';
+    case EmptyRow = 'empty_row';
+    case OperatorFollowUp = 'operator_follow_up';
 
     /**
      * Judul bagian laporan.
@@ -50,6 +53,9 @@ enum FindingCode: string
             self::DerivedValue => 'Nilai diturunkan dari data lain',
             self::UnverifiedRegistration => 'Pendaftaran belum diverifikasi email',
             self::DuplicateRow => 'Baris ganda, digabung',
+            self::UnsentDraft => 'Draf belum dikirim, tidak dipindah',
+            self::EmptyRow => 'Baris tanpa isi, tidak dipindah',
+            self::OperatorFollowUp => 'Tindak lanjut operator',
         };
     }
 }

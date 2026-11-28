@@ -4,6 +4,7 @@ namespace App\LegacyMigration\Steps;
 
 use App\Enums\DeadlineType;
 use App\LegacyMigration\ArchivedRows;
+use App\LegacyMigration\FormsV1\FileTypeLabels;
 use App\LegacyMigration\FormsV1\FormV1Anchor;
 use App\LegacyMigration\FormsV1\FormWriter;
 use App\LegacyMigration\FormsV1\PhaseWriter;
@@ -13,6 +14,8 @@ use App\LegacyMigration\FormsV1\TypeUsage;
 use App\LegacyMigration\FormsV1\V1Blueprint;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
+use App\LegacyMigration\Report\Finding;
+use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\RowCount;
 use App\LegacyMigration\RuleSkip;
 use App\LegacyMigration\Step;
@@ -58,9 +61,27 @@ final class MigrateFormsV1 implements Step
         }
 
         foreach (self::ARCHIVED as $table) {
-            ArchivedRows::read($context, $table);
+            $rows = ArchivedRows::read($context, $table);
+            if ($table === 'file_types') {
+                $this->reportSuffixedLabels($context, $rows);
+            }
         }
         $context->report->count(new RowCount(self::NAME, 'submission_types', $types, 'form_phases', $mapped));
+    }
+
+    /**
+     * B30 a — nama jenis file yang kembar sesudah di-trim diberi akhiran id v1 di label field monev.
+     *
+     * @param  list<LegacyRow>  $fileTypes
+     */
+    private function reportSuffixedLabels(MigrationContext $context, array $fileTypes): void
+    {
+        $labels = FileTypeLabels::of($fileTypes);
+        foreach ($fileTypes as $row) {
+            if ($labels[$row->id()] !== trim($row->string('nama'))) {
+                $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'file_types', $row->id(), 'nama jenis file ganda diberi akhiran id v1'));
+            }
+        }
     }
 
     private function writeType(MigrationContext $context, TypePlan $plan): void

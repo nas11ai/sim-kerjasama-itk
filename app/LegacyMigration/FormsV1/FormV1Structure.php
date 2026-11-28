@@ -7,8 +7,8 @@ use App\LegacyMigration\LegacyRow;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Membaca kembali struktur Form v1 yang ditulis langkah form-v1. Field monev dikenali dari label:
- * nama jenis file v1 (dibaca dari arsip `file_types`, dipakai langkah pengajuan dan MIG-4).
+ * Membaca kembali struktur Form v1 yang ditulis langkah form-v1. Field monev dikenali dari label FileTypeLabels
+ * (dibaca dari arsip `file_types`, dipakai langkah pengajuan dan MIG-4).
  */
 final class FormV1Structure
 {
@@ -28,7 +28,7 @@ final class FormV1Structure
         $monev = [];
         foreach ($steps as $step) {
             if ($step['cycle'] !== null) {
-                $monev[$step['cycle']] = ['step' => $step['id'], 'form' => $step['form'], 'fields' => self::monevFields($step['form'])];
+                $monev[$step['cycle']] = ['step' => $step['id'], 'form' => $step['form'], 'fields' => self::monevFields($step['form']), 'labels' => self::labels($step['form'])];
             }
         }
         [$fieldIds, $labels] = self::submissionFields($formId);
@@ -75,16 +75,29 @@ final class FormV1Structure
         $keys = array_flip(array_column(SubmissionFormV1::FIELDS, 'label'));
         $names = array_keys(SubmissionFormV1::FIELDS);
         $ids = [];
-        $labels = [];
         foreach (self::fields($formId) as $field) {
             $ids[$names[$keys[$field['label']]]] = $field['id'];
+        }
+
+        return [$ids, self::labels($formId)];
+    }
+
+    /**
+     * BR-FE-35 — bentuk FieldLabelSnapshot; field Form v1 tidak punya opsi.
+     *
+     * @return list<array{form_field_id: int, type: string, label: string, options: list<never>}>
+     */
+    private static function labels(int $formId): array
+    {
+        $labels = [];
+        foreach (self::fields($formId) as $field) {
             if (in_array($field['type'], self::COLUMN_BACKED, true)) {
                 continue;
             }
             $labels[] = ['form_field_id' => $field['id'], 'type' => $field['type'], 'label' => $field['label'], 'options' => []];
         }
 
-        return [$ids, $labels];
+        return $labels;
     }
 
     /**
@@ -92,20 +105,23 @@ final class FormV1Structure
      */
     private static function monevFields(int $formId): array
     {
-        $fileTypes = [];
+        $rows = [];
         foreach (DB::table('legacy_records')->where('source_table', 'file_types')->orderBy('source_id')->get(['source_id', 'payload']) as $record) {
             $row = LegacyRow::of('legacy_records', $record);
             $payload = json_decode($row->string('payload'), true, flags: JSON_THROW_ON_ERROR);
-            $name = is_array($payload) && is_string($payload['nama'] ?? null) ? trim($payload['nama']) : '';
-            $fileTypes[$name][] = $row->int('source_id');
+            $name = is_array($payload) && is_string($payload['nama'] ?? null) ? $payload['nama'] : '';
+            $rows[] = LegacyRow::of('file_types', (object) ['id' => $row->int('source_id'), 'nama' => $name]);
         }
+        // B30 a — label yang sama dengan penulis Form monev, jadi nama kembar tetap ke field masing-masing.
+        $fileTypes = array_flip(FileTypeLabels::of($rows));
 
         $out = [];
         foreach (self::fields($formId) as $field) {
-            foreach ($fileTypes[$field['label']] ?? [] as $fileTypeId) {
-                $out[$fileTypeId] = $field['id'];
+            if (isset($fileTypes[$field['label']])) {
+                $out[$fileTypes[$field['label']]] = $field['id'];
             }
         }
+        ksort($out);
 
         return $out;
     }

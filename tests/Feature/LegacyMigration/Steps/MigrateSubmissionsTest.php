@@ -5,10 +5,12 @@ use App\LegacyMigration\IdMap;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\PeriodDates;
 use App\LegacyMigration\Report\FindingCode;
+use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\Steps\MigrateFormsV1;
 use App\LegacyMigration\Steps\MigratePeriods;
 use App\LegacyMigration\Steps\MigrateSubmissions;
 use App\LegacyMigration\Submissions\MigratedSubmissions;
+use App\Models\FormField;
 use App\Models\FormSubmission;
 use App\Models\Scheme;
 use App\Models\UserProfile;
@@ -268,6 +270,31 @@ it('[W7] writes one submit audit entry per sent submission at its v1 creation ti
         ->and($first(11))->toBeNull()
         ->and(SubmissionYear::apply(FormSubmission::query(), 2024)->pluck('legacy_id')->all())->toBe([10])
         ->and($context->report->toJson())->toContain('"activity_log"');
+});
+
+it('[B31-a] applies the rule book to period rows used for submission times', function () {
+    legacyInsert('submissions', [submRow(10, ['created_at' => null, 'updated_at' => null]), submRow(13, ['created_at' => '2023-05-05 00:00:00'])]);
+    $rules = RuleBook::fromArray(['skip' => [], 'fix' => ['submission_periods' => [16 => ['open_time' => ['from' => 'created_at']]]]]);
+
+    submRun(legacyContext(rules: $rules));
+
+    expect(FormSubmission::query()->where('legacy_id', 10)->firstOrFail()->created_at?->format('Y-m-d H:i:s'))->toBe('2024-01-01 00:00:00');
+});
+
+it('[B31-b] never dates a submission before the v1 form anchor', function () {
+    legacyInsert('submission_periods', [[
+        'id' => 18, 'submission_category_id' => 1, 'period' => 'Tua', 'open_time' => '2022-01-01 00:00:00',
+        'close_time' => '2024-03-01 00:00:00', 'last_progress_time' => '2024-06-30 17:00:00', 'created_at' => null, 'updated_at' => null,
+    ]]);
+    legacyInsert('submissions', [submRow(12, ['created_at' => null, 'updated_at' => null, 'submission_period_id' => 18]), submRow(13, ['created_at' => '2023-05-05 00:00:00'])]);
+
+    $context = submRun();
+
+    $submission = FormSubmission::query()->where('legacy_id', 12)->firstOrFail();
+    $details = array_map(static fn ($finding): string => "{$finding->sourceId} {$finding->detail}", $context->report->findingsOf(FindingCode::DerivedValue));
+    expect($submission->created_at?->format('Y-m-d H:i:s'))->toBe('2023-05-05 08:00:00')
+        ->and(FormField::findOrFail(FormV1Structure::forType(1)->fieldIds['judul'])->isRequiredFor($submission))->toBeTrue()
+        ->and($details)->toContain('12 created_at kosong, diturunkan dari jangkar Form v1');
 });
 
 it('derives a missing creation time from updated_at, then the period opening, then the form anchor', function () {

@@ -3,6 +3,8 @@
 use App\LegacyMigration\Exceptions\MissingReferenceData;
 use App\LegacyMigration\FormsV1\FormV1Structure;
 use App\LegacyMigration\FormsV1\SubmissionFormV1;
+use App\LegacyMigration\Report\FindingCode;
+use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\Steps\MigrateFormsV1;
 use App\Models\FormField;
 use App\Models\FormSubmission;
@@ -137,6 +139,41 @@ it('resolves the structure back for later steps', function () {
         ->and(DB::table('form_phase_versions')->where('id', $structure->versionId)->value('number'))->toBe(1)
         ->and(array_column($structure->labels, 'label'))->not->toContain('Skema')->toContain('Judul')
         ->and($structure->labels[0]['options'])->toBe([]);
+});
+
+it('resolves monev fields of repeated file type names back to their own field', function () {
+    legacyInsert('file_types', [['id' => 5, 'file_type_format_id' => 1, 'nama' => 'Berita Acara ']]);
+    legacyInsert('submission_additional_files', [['id' => 5, 'submission_id' => 10, 'file_type_id' => 5]]);
+
+    $context = formV1Run();
+
+    $fields = FormV1Structure::forType(1)->monev[2]['fields'];
+    $labels = DB::table('form_fields')->whereIn('id', [$fields[4], $fields[5]])->orderBy('id')->pluck('label')->all();
+    expect($fields)->toHaveKeys([4, 5])
+        ->and($fields[4])->not->toBe($fields[5])
+        ->and($labels)->toBe(['Berita Acara (v1 #4)', 'Berita Acara (v1 #5)'])
+        ->and(ids($context->report, FindingCode::DerivedValue))->toBe([4, 5]);
+});
+
+it('snapshots monev form labels', function () {
+    formV1Run();
+
+    $monev = FormV1Structure::forType(1)->monev[2];
+    $ids = DB::table('form_fields')->where('form_id', $monev['form'])->orderBy('order')->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+    expect($monev['labels'])->toBe([
+        ['form_field_id' => $ids[0], 'type' => 'file', 'label' => 'Laporan 100%', 'options' => []],
+        ['form_field_id' => $ids[1], 'type' => 'url', 'label' => 'Tautan Video', 'options' => []],
+        ['form_field_id' => $ids[2], 'type' => 'file', 'label' => 'Berita Acara', 'options' => []],
+    ]);
+});
+
+it('[B31-d] applies the rule book to the anchor', function () {
+    $rules = RuleBook::fromArray(['skip' => ['submissions' => [10 => 'uji']], 'fix' => []]);
+    $context = legacyContext(rules: $rules);
+    (new MigrateFormsV1)->run($context);
+
+    $local = date_create_immutable('2024-01-01 00:00:00', new DateTimeZone('UTC'))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
+    expect(DB::table('forms')->pluck('created_at')->unique()->all())->toBe([$local]);
 });
 
 it('archives file types, formats and monevs but not submission types', function () {

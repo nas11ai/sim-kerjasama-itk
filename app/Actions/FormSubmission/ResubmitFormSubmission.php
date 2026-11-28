@@ -19,6 +19,9 @@ class ResubmitFormSubmission
 {
     use AsAction;
 
+    /** Dibaca juga oleh migrasi v1 (entri audit kirim ulang pengajuan v1). */
+    public const AUDIT_DESCRIPTION = 'Pengajuan dikirim ulang setelah revisi';
+
     /**
      * @throws AuthorizationException
      */
@@ -42,7 +45,7 @@ class ResubmitFormSubmission
         $tercatat = $submission;
 
         // BR-RPT-09 — satu Action, satu entri audit.
-        AuditTrail::record('Pengajuan dikirim ulang setelah revisi', $tercatat, $user);
+        AuditTrail::record(self::AUDIT_DESCRIPTION, $tercatat, $user);
 
         return $tercatat;
     }

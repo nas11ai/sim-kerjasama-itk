@@ -73,6 +73,30 @@ it('marks URL file types and trims labels', function () {
         ->and($fields[1]->percent)->toBeNull();
 });
 
+it('gives the cycle number of a percent', function () {
+    blueprintFixture();
+    legacyInsert('submission_additional_files', [['id' => 1, 'submission_id' => 10, 'file_type_id' => 1], ['id' => 2, 'submission_id' => 10, 'file_type_id' => 2]]);
+    legacyInsert('submission_monevs', [['id' => 1, 'submission_id' => 11, 'monev_id' => 2]]);
+
+    $usages = TypeUsage::read(legacyContext(), 'form-v1');
+
+    expect(V1Blueprint::from($usages[1])->cycleOf(70))->toBe(1)
+        ->and(V1Blueprint::from($usages[1])->cycleOf(100))->toBe(2)
+        ->and(V1Blueprint::from($usages[4])->cycleOf(100))->toBe(1)
+        ->and(V1Blueprint::from($usages[4])->cycleOf(70))->toBeNull();
+});
+
+it('reads the percent from the v1 name, not from the suffixed label', function () {
+    blueprintFixture();
+    legacyInsert('file_types', [['id' => 70, 'file_type_format_id' => 1, 'nama' => 'Logbook'], ['id' => 71, 'file_type_format_id' => 1, 'nama' => 'Logbook']]);
+    legacyInsert('submission_additional_files', [['id' => 1, 'submission_id' => 10, 'file_type_id' => 70]]);
+
+    $fields = TypeUsage::read(legacyContext(), 'form-v1')[1]->fileTypes;
+
+    expect($fields[0]->label)->toBe('Logbook (v1 #70)')
+        ->and($fields[0]->percent)->toBeNull();
+});
+
 it('reports a monev name without a percent and ignores it', function () {
     blueprintFixture();
     legacyInsert('submission_monevs', [['id' => 1, 'submission_id' => 10, 'monev_id' => 3]]);

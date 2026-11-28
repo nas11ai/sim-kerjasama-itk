@@ -117,12 +117,18 @@ final class TypeUsage
             $isUrl[$format->id()] = strtolower(trim($format->string('nama'))) === 'url';
         }
 
-        $out = [];
+        $types = [];
         foreach ($context->source->table('file_types')->orderBy('id')->get() as $row) {
-            $type = LegacyRow::of('file_types', $row);
-            $label = trim($type->string('nama'));
+            $types[] = LegacyRow::of('file_types', $row);
+        }
+        $labels = FileTypeLabels::of($types);
+
+        $out = [];
+        foreach ($types as $type) {
             $format = $type->nullableInt('file_type_format_id');
-            $out[$type->id()] = new FileTypeField($type->id(), $label, $format !== null && ($isUrl[$format] ?? false), MonevPercent::of($label));
+            // Persen dari nama v1, bukan dari label: akhiran "(v1 #70)" bukan persen.
+            $percent = MonevPercent::of(trim($type->string('nama')));
+            $out[$type->id()] = new FileTypeField($type->id(), $labels[$type->id()], $format !== null && ($isUrl[$format] ?? false), $percent);
         }
 
         return $out;
