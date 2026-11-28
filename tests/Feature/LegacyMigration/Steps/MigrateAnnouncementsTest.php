@@ -167,3 +167,17 @@ it('numbers attachments per announcement and counts rows', function () {
         ->and(array_map(static fn (array $c): array => [$c['source_table'], $c['source_rows'], $c['target_table'], $c['target_rows']], $counts))
         ->toBe([['posts', 1, 'announcements', 1], ['post_files', 3, 'announcement_files', 2]]);
 });
+
+it('reports active attachments of skipped or missing posts', function () {
+    migrateAnnouncementsFixture();
+    putLegacy('private/posts/1.pdf', 'a');
+    migrateAnnouncementsPost(3, ['user_id' => 99]);
+    migrateAnnouncementsFile(1, 3);
+    migrateAnnouncementsFile(2, 77);
+    migrateAnnouncementsFile(4, 0, ['post_id' => null]);
+
+    $context = migrateAnnouncementsRun();
+
+    expect(DB::table('announcement_files')->count())->toBe(0)
+        ->and(ids($context->report, FindingCode::OrphanReference))->toBe([4, 3, 1, 2]);
+});

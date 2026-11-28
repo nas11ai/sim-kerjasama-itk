@@ -46,7 +46,9 @@ final class MigrateAnnouncements implements Step
             }
             $migrated++;
             $migratedFiles += $this->attach($context, $id, $postFiles);
+            unset($active[$post->id()]);
         }
+        $this->reportUnattached($context, $active);
         $context->report->count(new RowCount(self::NAME, 'posts', count($posts), 'announcements', $migrated));
         $context->report->count(new RowCount(self::NAME, 'post_files', count($allFiles), 'announcement_files', $migratedFiles));
     }
@@ -111,10 +113,35 @@ final class MigrateAnnouncements implements Step
 
                 continue;
             }
-            $grouped[$file->int('post_id')][] = $file;
+            $postId = $file->nullableInt('post_id');
+            if ($postId === null) {
+                $this->orphan($context, $file, 'post_id kosong, lampiran tidak dipindah');
+
+                continue;
+            }
+            $grouped[$postId][] = $file;
         }
 
         return $grouped;
+    }
+
+    /**
+     * Lampiran Aktif yang tersisa: post-nya dilewati (penulis tidak dimigrasikan atau aturan lewati) atau tidak ada.
+     *
+     * @param  array<int, list<LegacyRow>>  $remaining
+     */
+    private function reportUnattached(MigrationContext $context, array $remaining): void
+    {
+        foreach ($remaining as $files) {
+            foreach ($files as $file) {
+                $this->orphan($context, $file, 'post dilewati atau tidak ada, lampiran tidak dipindah');
+            }
+        }
+    }
+
+    private function orphan(MigrationContext $context, LegacyRow $file, string $reason): void
+    {
+        $context->report->add(new Finding(self::NAME, FindingCode::OrphanReference, 'post_files', $file->id(), $reason));
     }
 
     /**
