@@ -3,6 +3,7 @@
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DummyUserSeeder;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\ReferenceDataSeeder;
 use Database\Seeders\RoleSeeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -12,12 +13,13 @@ beforeEach(function () {
     app()[PermissionRegistrar::class]->forgetCachedPermissions();
 });
 
-test('DatabaseSeeder includes PermissionSeeder before DummyUser and keeps OrganizationSeeder', function () {
-    $source = file_get_contents((new ReflectionClass(DatabaseSeeder::class))->getFileName());
+test('DatabaseSeeder runs ReferenceDataSeeder (Permission + Organization) before DummyUser', function () {
+    $database = file_get_contents((new ReflectionClass(DatabaseSeeder::class))->getFileName());
+    $reference = file_get_contents((new ReflectionClass(ReferenceDataSeeder::class))->getFileName());
 
-    expect($source)->toContain('PermissionSeeder::class')
-        ->and($source)->toContain('OrganizationSeeder::class')
-        ->and(strpos($source, 'PermissionSeeder::class'))->toBeLessThan(strpos($source, 'DummyUserSeeder::class'));
+    expect($reference)->toContain('PermissionSeeder::class')
+        ->and($reference)->toContain('OrganizationSeeder::class')
+        ->and(strpos($database, 'ReferenceDataSeeder::class'))->toBeLessThan(strpos($database, 'DummyUserSeeder::class'));
 });
 
 test('Role Permission and DummyUser seeders are idempotent when re-run together', function () {

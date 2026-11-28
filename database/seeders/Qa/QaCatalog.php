@@ -46,6 +46,7 @@ use App\Models\TechnologyReadinessLevel;
 use App\Models\User;
 use App\Support\SubmissionTitleField;
 use Carbon\CarbonInterface;
+use Database\Seeders\TechnologyReadinessLevelSeeder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -55,13 +56,6 @@ use Illuminate\Support\Carbon;
  */
 final class QaCatalog
 {
-    /** Nama TKT baku 1–9, ditampilkan "TKT n: nama". */
-    private const TRLS = [
-        1 => 'Prinsip Dasar', 2 => 'Formulasi Konsep', 3 => 'Pembuktian Konsep', 4 => 'Validasi Lab',
-        5 => 'Validasi Lingkungan Relevan', 6 => 'Demonstrasi Prototipe', 7 => 'Demonstrasi Lingkungan Nyata',
-        8 => 'Sistem Lengkap Teruji', 9 => 'Sistem Terbukti Beroperasi',
-    ];
-
     public static function build(User $admin): QaCatalogResult
     {
         $lastYear = now()->year - 1;
@@ -145,7 +139,7 @@ final class QaCatalog
     private static function trls(): array
     {
         $levels = [];
-        foreach (self::TRLS as $level => $name) {
+        foreach (TechnologyReadinessLevelSeeder::LEVELS as $level => $name) {
             $levels[] = TechnologyReadinessLevel::firstOrCreate(['level' => $level], ['name' => $name]);
         }
 
