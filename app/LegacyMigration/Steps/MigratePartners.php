@@ -3,6 +3,7 @@
 namespace App\LegacyMigration\Steps;
 
 use App\LegacyMigration\ChunkedCopy;
+use App\LegacyMigration\ColumnText;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\Finding;
@@ -28,13 +29,14 @@ final class MigratePartners implements Step
     public function run(MigrationContext $context): void
     {
         $submissions = MigratedSubmissions::load($context);
-        (new ChunkedCopy($context, self::NAME))->run('submission_partners', 'submission_partners', fn (LegacyRow $original): ?array => $this->row($context, $submissions, $original));
+        $text = new ColumnText($context, self::NAME);
+        (new ChunkedCopy($context, self::NAME))->run('submission_partners', 'submission_partners', fn (LegacyRow $original): ?array => $this->row($context, $submissions, $text, $original));
     }
 
     /**
      * @return array{form_submission_id: int, institution_name: string, contact_person: string|null, description: string|null, created_at: CarbonImmutable|null, updated_at: CarbonImmutable|null}|null
      */
-    private function row(MigrationContext $context, MigratedSubmissions $submissions, LegacyRow $original): ?array
+    private function row(MigrationContext $context, MigratedSubmissions $submissions, ColumnText $text, LegacyRow $original): ?array
     {
         if (RuleSkip::applies($context, self::NAME, $original)) {
             return null;
@@ -52,9 +54,11 @@ final class MigratePartners implements Step
 
             return null;
         }
+        $contact = $this->text($row, 'cp_mitra');
 
         return [
-            'form_submission_id' => $submission, 'institution_name' => $name, 'contact_person' => $this->text($row, 'cp_mitra'),
+            'form_submission_id' => $submission, 'institution_name' => $text->fit($row, 'submission_partners.institution_name', $name),
+            'contact_person' => $contact === null ? null : $text->fit($row, 'submission_partners.contact_person', $contact),
             'description' => $this->description($row),
             'created_at' => $row->utcDateTime('created_at'), 'updated_at' => $row->utcDateTime('updated_at'),
         ];

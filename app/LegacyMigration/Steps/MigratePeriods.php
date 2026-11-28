@@ -12,6 +12,7 @@ use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\PeriodDates;
 use App\LegacyMigration\Periods\LinkedTypes;
 use App\LegacyMigration\Periods\PeriodCalendar;
+use App\LegacyMigration\Periods\PeriodNames;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\RowCount;
@@ -55,7 +56,7 @@ final class MigratePeriods implements Step
         }
 
         $plans = $this->plans($context, $rows);
-        $names = array_count_values(array_map(static fn (LegacyRow $row): string => trim($row->string('period')), $rows));
+        $names = PeriodNames::of($context, $rows);
         foreach ($plans as $plan) {
             $this->write($context, $plan, $names);
         }
@@ -168,19 +169,11 @@ final class MigratePeriods implements Step
 
     /**
      * @param  array{row: LegacyRow, open: CarbonImmutable, close: CarbonImmutable, dates: list<array{type: DeadlineType, cycle: ?int, at: CarbonImmutable}>, forms: list<FormV1>, absent: list<string>}  $plan
-     * @param  array<string, int>  $names
      */
-    private function write(MigrationContext $context, array $plan, array $names): void
+    private function write(MigrationContext $context, array $plan, PeriodNames $names): void
     {
         $row = $plan['row'];
-        $name = trim($row->string('period'));
-        // Nama periode v2 unik: nama kembar diberi akhiran id v1.
-        if ($names[$name] > 1) {
-            $name .= " (v1 #{$row->id()})";
-            $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'submission_periods', $row->id(), 'nama periode ganda diberi akhiran id v1'));
-        }
-
-        $periodId = DB::table('submission_periods')->insertGetId(['name' => $name, 'created_at' => $plan['open'], 'updated_at' => $row->utcDateTime('updated_at') ?? $plan['open']]);
+        $periodId = DB::table('submission_periods')->insertGetId(['name' => $names->name($row), 'created_at' => $plan['open'], 'updated_at' => $row->utcDateTime('updated_at') ?? $plan['open']]);
         $context->ids->record('submission_periods', $row->id(), 'submission_periods', $periodId);
 
         foreach ($plan['dates'] as $date) {

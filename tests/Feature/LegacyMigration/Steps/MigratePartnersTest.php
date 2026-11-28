@@ -75,3 +75,16 @@ it('archives its source table once and counts rows', function () {
     expect(DB::table('legacy_records')->where('source_table', 'submission_partners')->count())->toBe(2)
         ->and($context->report->toJson())->toContain('"mitra"')->toContain('"submission_partners"');
 });
+
+it('cuts a long institution name and contact person by character and reports the column', function () {
+    partnerFixture();
+    legacyInsert('submission_partners', [partnerRow(1, ['nama_mitra' => str_repeat('é', 200), 'cp_mitra' => str_repeat('ü', 255)])]);
+
+    $context = partnerRun();
+
+    $partner = DB::table('submission_partners')->sole();
+    $details = array_map(static fn ($finding): string => $finding->detail, $context->report->findingsOf(FindingCode::InvalidValue));
+    expect($partner->institution_name)->toBe(str_repeat('é', 191))
+        ->and($partner->contact_person)->toBe(str_repeat('ü', 191))
+        ->and($details)->toBe(['institution_name dipotong ke 191 karakter', 'contact_person dipotong ke 191 karakter']);
+});

@@ -4,6 +4,7 @@ namespace App\LegacyMigration\Steps;
 
 use App\LegacyMigration\ArchivedRows;
 use App\LegacyMigration\ChunkedCopy;
+use App\LegacyMigration\ColumnText;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\Finding;
@@ -24,8 +25,6 @@ final class MigrateBudgetLines implements Step
 {
     public const NAME = 'rab';
 
-    private const COLUMN_LIMIT = 191;
-
     public function name(): string
     {
         return self::NAME;
@@ -34,14 +33,15 @@ final class MigrateBudgetLines implements Step
     public function run(MigrationContext $context): void
     {
         $submissions = MigratedSubmissions::load($context);
-        (new ChunkedCopy($context, self::NAME))->run('submission_budget_plans', 'budget_line_items', fn (LegacyRow $original): ?array => $this->row($context, $submissions, $original));
+        $text = new ColumnText($context, self::NAME);
+        (new ChunkedCopy($context, self::NAME))->run('submission_budget_plans', 'budget_line_items', fn (LegacyRow $original): ?array => $this->row($context, $submissions, $text, $original));
         $this->reportAttachments($context);
     }
 
     /**
      * @return array{form_submission_id: int, budget_component_id: int, item_name: string, unit: string, volume: int, unit_price: int, total: int, created_at: CarbonImmutable|null, updated_at: CarbonImmutable|null}|null
      */
-    private function row(MigrationContext $context, MigratedSubmissions $submissions, LegacyRow $original): ?array
+    private function row(MigrationContext $context, MigratedSubmissions $submissions, ColumnText $text, LegacyRow $original): ?array
     {
         if (RuleSkip::applies($context, self::NAME, $original)) {
             return null;
@@ -68,16 +68,10 @@ final class MigrateBudgetLines implements Step
             $context->report->add(new Finding(self::NAME, FindingCode::InvalidValue, 'submission_budget_plans', $row->id(), 'total tidak sama dengan volume x harga'));
         }
 
-        $item = trim($row->string('item'));
-        $unit = trim($row->string('satuan'));
-        if (mb_strlen($item) > self::COLUMN_LIMIT || mb_strlen($unit) > self::COLUMN_LIMIT) {
-            // Teks panjang dipotong seukuran kolom v2; barisnya utuh di legacy_records.
-            $context->report->add(new Finding(self::NAME, FindingCode::InvalidValue, 'submission_budget_plans', $row->id(), 'item atau satuan dipotong ke '.self::COLUMN_LIMIT.' karakter'));
-        }
-
         return [
-            'form_submission_id' => $submission, 'budget_component_id' => $component, 'item_name' => mb_substr($item, 0, self::COLUMN_LIMIT),
-            'unit' => mb_substr($unit, 0, self::COLUMN_LIMIT), 'volume' => $volume, 'unit_price' => $price, 'total' => $line,
+            'form_submission_id' => $submission, 'budget_component_id' => $component,
+            'item_name' => $text->fit($row, 'budget_line_items.item_name', trim($row->string('item'))),
+            'unit' => $text->fit($row, 'budget_line_items.unit', trim($row->string('satuan'))), 'volume' => $volume, 'unit_price' => $price, 'total' => $line,
             'created_at' => $row->utcDateTime('created_at'), 'updated_at' => $row->utcDateTime('updated_at'),
         ];
     }

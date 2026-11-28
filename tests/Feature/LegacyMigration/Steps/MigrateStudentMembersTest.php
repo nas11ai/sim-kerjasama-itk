@@ -77,3 +77,29 @@ it('archives its source table once, keeps the thesis title there, and counts row
         ->and(DB::table('legacy_records')->where('source_table', 'submission_student_members')->first()->payload ?? null)->toContain('judul_ta')
         ->and($json)->toContain('"mahasiswa"')->toContain('"student_members"');
 });
+
+it('cuts a long student name and study program by character and reports the column', function () {
+    migStudentFixture();
+    legacyInsert('study_programs', [['id' => 8, 'faculty_id' => 1, 'nama' => str_repeat('é', 200)]]);
+    legacyInsert('submission_student_members', [studentRow(1, '1111', ['nama_mahasiswa' => str_repeat('é', 200), 'study_program_id' => 8])]);
+
+    $context = studentRun();
+
+    $student = StudentMember::query()->sole();
+    $details = array_map(static fn ($finding): string => "{$finding->sourceTable}#{$finding->sourceId} {$finding->detail}", $context->report->findingsOf(FindingCode::InvalidValue));
+    expect($student->name)->toBe(str_repeat('é', 191))
+        ->and($student->study_program)->toBe(str_repeat('é', 191))
+        ->and($details)->toBe(['study_programs#8 study_program dipotong ke 191 karakter', 'submission_student_members#1 name dipotong ke 191 karakter']);
+});
+
+it('skips a student whose NIM is longer than the column instead of cutting it', function () {
+    migStudentFixture();
+    legacyInsert('submission_student_members', [studentRow(1, str_repeat('1', 192)), studentRow(2, '2222')]);
+
+    $context = studentRun();
+
+    $details = array_map(static fn ($finding): string => $finding->detail, $context->report->findingsOf(FindingCode::InvalidValue));
+    expect(StudentMember::query()->pluck('student_id')->all())->toBe(['2222'])
+        ->and(ids($context->report, FindingCode::InvalidValue))->toBe([1])
+        ->and($details)->toBe(['nim melebihi panjang kolom']);
+});
