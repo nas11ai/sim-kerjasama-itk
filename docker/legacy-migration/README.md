@@ -118,6 +118,7 @@ Password lama tetap berlaku karena hash bcrypt v1 disalin apa adanya; pengguna m
 untuk tiap skema AKTIF v1; entri yang masih `null` menghentikan langkah `skema` dengan daftar id.
 `database/legacy/rules.php` memuat keputusan per baris (`skip`/`fix`), dipakai antara lain untuk 3 NIDN ganda
 (langkah `profil` berhenti dengan daftar id bila belum diputuskan). Kedua berkas hanya berisi id, tanpa data pribadi.
+Semua isian dan keputusan pemilik terkumpul di [`docs/plans/keputusan-pemilik.md`](../../docs/plans/keputusan-pemilik.md).
 
 **Keputusan builder (pemilik boleh membalik):**
 

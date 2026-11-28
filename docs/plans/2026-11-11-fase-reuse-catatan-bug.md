@@ -1,6 +1,7 @@
 # Fase Reuse — Catatan Bug & Keputusan Terbuka
 
-Satu-satunya tempat untuk temuan rencana fase reuse (R1–R8) yang **belum** diperbaiki.
+Satu-satunya tempat untuk temuan teknis yang **belum** diperbaiki. Keputusan dan tugas pemilik ada di
+[`keputusan-pemilik.md`](keputusan-pemilik.md).
 Peta irisan: `docs/plans/2026-11-10-fase-reuse-roadmap.md`.
 
 **Aturan pakai:**
@@ -21,28 +22,14 @@ Peta irisan: `docs/plans/2026-11-10-fase-reuse-roadmap.md`.
 | B21 | Critique Paket 2 (P2): Pembuat Formulir tab "Umum & Isian" punya dua model simpan (Simpan / Lanjut di tengah, Simpan draf / Terbitkan di bawah) plus tab bersarang; tombol naik/turun bergeser karena lebar Wajib/Opsional beda; di mobile tabel Formulir dan Skema mendorong status dan aksi keluar layar. | Satu action bar sticky per tab; metadata dipisah/collapsible; toggle lebar tetap atau switch; baris tabel di bawah `md` jadi kartu bertumpuk dengan menu aksi. |
 | B22 | Sisa P1 critique Paket 2 (jalur pengajuan pertama) yang tidak masuk perbaikan P1: halaman sambutan tamu belum menampilkan periode yang sedang dibuka; Beranda peneliti tanpa pengajuan belum punya kartu "langkah berikutnya" (selain banner profil). | Kueri publik periode terbuka (nama + tanggal tutup) di sambutan; kartu langkah berikutnya digarap bersama B20 karena bergantung pada susunan Beranda per peran. |
 | B23 | `App\ReviewSummaryStatus::variant()` (dan `color()`/`icon()` di state pengajuan) tidak punya pemanggil; nada badge hanya dibaca dari `SubmissionStatus::variant()`. Badge Monev (`lib/monev.ts`) masih memakai varian netral + titik amber, belum memakai nada `warning`/`info` baru. | Hapus metode yang tak terpakai; samakan `BOARD_STATUS` dengan nada status (Menunggu Laporan = `warning`). |
-| B24 | Pengguna yang sudah punya `.env` lama tetap mengirim email dengan pengirim `MAIL_FROM_NAME="${APP_NAME}"` = "Laravel"; `config('app.name')` sudah dikunci "SIMPAS", tetapi nama pengirim mail membaca env sendiri. | Pemilik mengganti `APP_NAME=SIMPAS` di `.env` dev/staging (`.env.example` sudah). |
 | B25 | TKT tidak punya seeder (`technology_readiness_levels` kosong di database segar), dan menambah TKT lewat Konfigurasi memanggil `SaveReferenceEntity` yang hanya mengirim `name`, padahal kolom `level` wajib dan unik: dari pembacaan kode, simpan akan gagal di database (belum direproduksi di layar). `QaDataSeeder` menulis TKT 1–9 langsung sebagai data acuan. Seeder TKT 1–9 sudah ada (`TechnologyReadinessLevelSeeder` di `ReferenceDataSeeder`, `c077611b`); yang tersisa hanya layar Konfigurasi TKT. | Entitas TKT di Konfigurasi read-only atau membawa isian level. |
 | B26 | Sisa data dev lama: `DummyUserSeeder` membuat 4 akun `@example.com` berperan lama (`Super Admin`, `Mahasiswa`, `Tenaga Kependidikan`) yang tidak ada di matriks DDD; fixture E2E `tests/e2e/fixtures/operator-flow.php` membuat pengajuan dengan menulis `status` langsung (melanggar aturan `transitionTo()`). | Ganti `DummyUserSeeder` dengan akun peran DDD (atau hapus, karena `QaDataSeeder` sudah menyediakannya); fixture E2E memakai `QaSubmissionFlow`. |
 | B28 | Nama tipe luaran PKS di `OutputTypeDefinitionSeeder` adalah "PKS — Perjanjian Kerja Sama": data acuan ini tampil di layar (Tambah Luaran, Konfigurasi Umum) dan melanggar aturan tanpa tanda pisah panjang; `NoEmDashInUiTest` hanya memeriksa string di `app/` dan Blade, bukan `database/seeders/`. Ditemukan saat menyusun matriks QA (kasus A18-02 akan menangkapnya). | Ganti menjadi "PKS (Perjanjian Kerja Sama)" di seeder. Seeder hanya mengisi `name` untuk baris baru, jadi database yang sudah ada (dev, staging) butuh migration data `UPDATE ... WHERE code = 'pks'` atau reset data. Perluas `NoEmDashInUiTest` ke string `name` di `database/seeders/`. |
 | B29 | Sisa MIG-1 yang belum selesai di MIG-2: (f) `LegacyRow` menolak DATETIME berpecahan detik atau berpemisah `T` (muncul sebagai `invalid_value`): latihan 2026-11-28 tidak menemukan kasusnya, jadi dibiarkan sampai profil atau latihan berikutnya menemukannya; (g) `ActiveSubmissionConflicts` menggabungkan kunci periode/skema NULL dalam satu grup (aturan NULL untuk BR-SM-01 dikerjakan di MIG-3); (j) heuristik desain §6.7 "angka di kolom nama": kolom `nama` tidak bermasalah di profil dan langkah `pengguna`/`profil` tidak menemukan nama berangka, jadi tidak dibangun; dibuka lagi bila MIG-3 menemukan kolom teks bebas yang bergeser. | f: tunggu temuan nyata; g: MIG-3; j: tutup bila MIG-3 tidak menemukannya. |
 
-## Butuh keputusan pemilik
+## Keputusan dan tugas pemilik
 
-| ID  | Keputusan | Rekomendasi |
-| --- | --------- | ----------- |
-| M7  | v1 punya peran pemantau: Kaprodi melihat pengajuan prodinya, Ketua Jurusan melihat jurusannya, Penjamin Mutu melihat seluruh riwayat (Dekan ditambahkan Mei 2026). v2 belum punya padanannya, jadi migrasi memasukkan mereka sebagai peneliti (`docs/design/2026-11-22-migrasi-data-v1-design.md` §6.2 butir 2). Perlukah layar pemantauan per organisasi di v2? Fitur baru, tidak menghalangi migrasi. | Putuskan setelah go-live, berdasarkan apakah LPPM masih memakai laporan per prodi/jurusan. |
-| M8  | Sisa keputusan dari profil data v1 (`php artisan legacy:profile`): (2) 3 NIDN ganda (6 profil: #10/#139, #74/#212, #98/#142). Pemilik memutuskan per pasangan profil mana yang bukan pemilik NIDN, lalu menulis `'fix' => ['user_profiles' => [<id> => ['nidn' => null]]]` di `database/legacy/rules.php` (hanya id, tanpa data pribadi). Tanpa itu langkah `profil` berhenti dengan daftar id. Butir 1 (NIDN `-` dan nol semua dianggap kosong) dan 3 (`max.mixed` 16) sudah selesai; 2 email tidak valid tidak menghasilkan temuan di latihan, jadi tidak perlu aturan. | Putuskan sebelum latihan resmi MIG-2 dan hari pindah. |
-| M9  | `komponen-rab` membuat 18 komponen RAB v1 di samping 7 komponen bawaan seeder v2; tidak ada nama yang sama, jadi peneliti akan melihat sekitar 25 komponen aktif. Mana yang dinonaktifkan: set bawaan seeder atau set v1? | Pertahankan set v1 (itu yang dipakai pengajuan lama), nonaktifkan set seeder sebelum hari pindah. |
-
-## Tugas pemilik (MIG-2, sebelum latihan resmi dan hari pindah)
-
-Latihan 2026-11-28 memakai nilai sementara untuk butir 1 dan 2 (tidak di-commit), jadi angka skema dan pilihan NIDN di bawah belum final.
-
-1. **Batas skema aktif.** Isi `database/legacy/schemes.php`: `max_budget`, `max_members` (0 = tidak dibatasi), `duration_months` untuk 21 skema aktif v1. Tanpa itu langkah `skema` berhenti dengan daftar id.
-2. **NIDN ganda.** Putuskan profil yang bukan pemilik NIDN untuk pasangan #10/#139, #74/#212, #98/#142 (lihat M8 butir 2) dan tulis di `database/legacy/rules.php` bagian `fix`.
-3. **Salinan storage v1.** `rsync` folder `storage/app/private` dari server v1 (perintah di `docker/legacy-migration/README.md`, bagian File v1). Tanpa salinan, semua 199 foto profil tercatat `missing_file`; salinan asli juga akan menampilkan `rejected_file` untuk berkas berekstensi berbahaya.
-4. **Cek login manual** dengan satu akun nyata milik pemilik dan password lamanya di v2 (`php artisan serve` dengan `DB_DATABASE` hasil migrasi). Latihan otomatis (`IdentityMigrationTest`) hanya membuktikan hash lama diterima di form login v2; cek dengan akun asli belum dilakukan.
+Dipindah ke [`keputusan-pemilik.md`](keputusan-pemilik.md) (2026-11-28): M7 → P6, M8 butir 2 → P2, M9 → P3, tugas pemilik MIG-2 → P1, P4, P5, B24 → P7. Semua dijawab sekaligus di run terakhir.
 
 ## Selesai
 
