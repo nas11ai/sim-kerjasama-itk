@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Fixture kecil semua tabel v1 yang dibaca keempat belas langkah; periode sudah lewat, jadi tanggalnya diturunkan.
+ * Fixture kecil semua tabel v1 yang dibaca langkah MIG-2 dan MIG-3 (tabel MIG-4 kosong); periode sudah lewat, jadi tanggalnya diturunkan.
  * Pengusul = profil 50 (user 1); anggota aktif = profil 53 (user 4); anggota yang belum disetujui = profil 54 (user 5).
  */
 beforeEach(function () {
@@ -30,6 +30,10 @@ beforeEach(function () {
         'submission_statuses', 'research_focuses', 'reviewer_submission_revisions', 'submission_evaluations',
         'submission_student_members', 'submission_partners', 'submission_budget_plans', 'budget_plan_outers',
         'budget_plan_outer_types', 'submission_outers', 'submission_outer_types',
+        // MIG-4: kosong di sini; ReviewMonevMigrationTest mengisinya.
+        'evaluation_components', 'evaluation_component_statuses', 'evaluation_indicators', 'evaluation_indicator_statuses', 'scale_definitions',
+        'scale_definition_statuses', 'questionnaire_forms', 'questions', 'question_types', 'choices', 'answers', 'submission_monev_statuses',
+        'submission_revisions', 'submission_revision_statuses', 'revision_fixes',
     );
     legacyInsert('faculties', [['id' => 2, 'nama' => 'Jurusan Teknik Elektro, Informatika, dan Bisnis']]);
     legacyInsert('study_programs', [['id' => 11, 'faculty_id' => 2, 'nama' => 'Informatika']]);

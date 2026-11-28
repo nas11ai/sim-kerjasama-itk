@@ -14,6 +14,14 @@ use App\LegacyMigration\Steps\MigrateReviewers;
 use App\LegacyMigration\Steps\MigrateSchemeCatalog;
 use App\LegacyMigration\Steps\MigrateStudentMembers;
 use App\LegacyMigration\Steps\MigrateSubmissions;
+use App\LegacyMigration\Steps\MigrateMonevEvaluations;
+use App\LegacyMigration\Steps\MigrateMonevReports;
+use App\LegacyMigration\Steps\MigrateMonevScores;
+use App\LegacyMigration\Steps\MigrateOperatorFollowUps;
+use App\LegacyMigration\Steps\MigrateProposalEvaluations;
+use App\LegacyMigration\Steps\MigrateReviewRounds;
+use App\LegacyMigration\Steps\MigrateReviews;
+use App\LegacyMigration\Steps\MigrateRevisions;
 use App\LegacyMigration\Steps\MigrateTargetOutputs;
 use App\LegacyMigration\Steps\MigrateUsers;
 
@@ -42,6 +50,14 @@ final class StepRegistry
             app(MigratePartners::class),
             app(MigrateBudgetLines::class),
             app(MigrateTargetOutputs::class),
+            app(MigrateProposalEvaluations::class),
+            app(MigrateMonevEvaluations::class),
+            app(MigrateReviews::class),
+            app(MigrateRevisions::class),
+            app(MigrateReviewRounds::class),
+            app(MigrateMonevReports::class),
+            app(MigrateMonevScores::class),
+            app(MigrateOperatorFollowUps::class),
         ];
     }
 }
