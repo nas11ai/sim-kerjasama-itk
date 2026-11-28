@@ -155,6 +155,20 @@ it('[BR-REV-16] lets the last reviewer of a migrated submission under review fin
         ->and(DecisionReadiness::run($submission->refresh())->ready)->toBeTrue();
 });
 
+it('[BR-REV-16] concludes a running round whose reviewers all sent their sheets', function () {
+    $submission = roundsSubmission('under_review', 15);
+    $first = roundsSeat($submission, 'completed');
+    $second = roundsSeat($submission, 'completed');
+    roundsSheet($first, '2024-02-01 08:00:00');
+    roundsSheet($second, '2024-02-03 08:00:00');
+
+    roundsRun();
+
+    $round = roundsOf($submission)[0];
+    expect([$round['outcome'], $round['completed_at']])->toBe(['ready', '2024-02-03 08:00:00'])
+        ->and(DecisionReadiness::run($submission->refresh())->ready)->toBeTrue();
+});
+
 it('reports a draft with reviewers instead of writing a round', function () {
     $submission = roundsSubmission('draft', 13);
     roundsSeat($submission, 'pending');

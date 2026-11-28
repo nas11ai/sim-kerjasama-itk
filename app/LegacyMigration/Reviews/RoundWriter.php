@@ -3,6 +3,7 @@
 namespace App\LegacyMigration\Reviews;
 
 use App\Enums\ReviewRoundKind;
+use App\Models\ReviewRound;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -48,20 +49,46 @@ final class RoundWriter
      */
     private function writeRound(int $submissionId, int $number, array $round, array $span): void
     {
-        $participants = $this->participants($round, $this->facts->seats($submissionId), $this->facts->notes($submissionId));
         [$start, $end] = $span;
+        $finished = [];
+        foreach ($this->participants($round, $this->facts->seats($submissionId), $this->facts->notes($submissionId)) as $seat) {
+            $finished[$seat['id']] = $this->finishedAt($round, $number, $seat['id'], $end);
+        }
+        [$outcome, $completed] = self::conclusion($round, $finished, $end);
         $roundId = DB::table('review_rounds')->insertGetId([
-            'form_submission_id' => $submissionId, 'number' => $number, 'kind' => $round['kind']->value, 'outcome' => $round['outcome'],
-            'completed_at' => $round['finished'] ? $end : null, 'created_at' => $start, 'updated_at' => $end,
+            'form_submission_id' => $submissionId, 'number' => $number, 'kind' => $round['kind']->value, 'outcome' => $outcome,
+            'completed_at' => $completed, 'created_at' => $start, 'updated_at' => $completed ?? $end,
         ]);
         $rows = [];
-        foreach ($participants as $seat) {
+        foreach ($finished as $seatId => $at) {
             $rows[] = [
-                'review_round_id' => $roundId, 'submission_reviewer_id' => $seat['id'], 'kind' => $round['kind']->value,
-                'finished_at' => $this->finishedAt($round, $number, $seat['id'], $end), 'created_at' => $start, 'updated_at' => $start,
+                'review_round_id' => $roundId, 'submission_reviewer_id' => $seatId, 'kind' => $round['kind']->value,
+                'finished_at' => $at, 'created_at' => $start, 'updated_at' => $start,
             ];
         }
         $rows === [] || DB::table('review_round_participants')->insert($rows);
+    }
+
+    /**
+     * BR-REV-16 — v2 menyimpulkan putaran saat peserta terakhir menekan Selesai. Putaran berjalan yang semua pesertanya
+     * sudah mengirim lembar tidak punya peserta tersisa untuk menekannya, jadi disimpulkan di sini: tanpa catatan
+     * terbuka (pengajuan menunggu keputusan) hasilnya siap diputuskan.
+     *
+     * @param  array{kind: ReviewRoundKind, outcome: ?string, participants: 'all'|'note_holders', finished: bool}  $round
+     * @param  array<int, ?CarbonImmutable>  $finished  id kursi => waktu Selesai
+     * @return array{?string, ?CarbonImmutable} hasil dan waktu selesai
+     */
+    private static function conclusion(array $round, array $finished, CarbonImmutable $end): array
+    {
+        if ($round['finished']) {
+            return [$round['outcome'], $end];
+        }
+        $times = array_filter($finished);
+        if ($finished === [] || count($times) !== count($finished)) {
+            return [null, null];
+        }
+
+        return [ReviewRound::OUTCOME_READY, max($times)];
     }
 
     /**
