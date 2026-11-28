@@ -8,7 +8,7 @@ use App\Models\FormSubmission;
 use App\Models\StudentMember;
 use Illuminate\Support\Facades\DB;
 
-function studentFixture(): FormSubmission
+function migStudentFixture(): FormSubmission
 {
     legacyFixture('submissions', 'submission_student_members', 'study_programs');
     legacyInsert('study_programs', [['id' => 7, 'faculty_id' => 1, 'nama' => 'Teknik Informatika']]);
@@ -35,7 +35,7 @@ function studentRun(): MigrationContext
 }
 
 it('keeps the first student per NIM in a submission', function () {
-    $submission = studentFixture();
+    $submission = migStudentFixture();
     legacyInsert('submission_student_members', [studentRow(1, '1111'), studentRow(2, ' 1111 '), studentRow(3, '2222')]);
 
     $context = studentRun();
@@ -47,7 +47,7 @@ it('keeps the first student per NIM in a submission', function () {
 });
 
 it('writes the v1 study program name for students', function () {
-    studentFixture();
+    migStudentFixture();
     legacyInsert('submission_student_members', [studentRow(1, '1111'), studentRow(2, '2222', ['study_program_id' => 99])]);
 
     studentRun();
@@ -56,7 +56,7 @@ it('writes the v1 study program name for students', function () {
 });
 
 it('reports students of submissions that were not migrated', function () {
-    studentFixture();
+    migStudentFixture();
     legacyInsert('submission_student_members', [studentRow(1, '1111', ['submission_id' => 11]), studentRow(2, '2222')]);
 
     $context = studentRun();
@@ -66,7 +66,7 @@ it('reports students of submissions that were not migrated', function () {
 });
 
 it('archives its source table once, keeps the thesis title there, and counts rows', function () {
-    studentFixture();
+    migStudentFixture();
     legacyInsert('submission_student_members', [studentRow(1, '1111'), studentRow(2, '1111')]);
 
     $context = studentRun();

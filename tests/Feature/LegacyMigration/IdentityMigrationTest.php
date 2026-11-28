@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Satu fixture kecil berisi semua tabel v1 yang dibaca keenam langkah identitas.
+ * Satu fixture kecil berisi semua tabel v1 yang dibaca keenam langkah identitas (jalan sampai `reviewer`).
  */
 beforeEach(function () {
     Storage::fake('local');
@@ -50,7 +50,7 @@ beforeEach(function () {
 });
 
 it('migrates identity end to end and the old password works', function () {
-    $this->artisan('legacy:migrate')->assertExitCode(0);
+    $this->artisan('legacy:migrate', ['--until' => 'reviewer'])->assertExitCode(0);
 
     $migrated = User::where('email', 'dosen@itk.test')->sole();
     $markdown = Storage::disk('local')->get(collect(Storage::disk('local')->files('legacy-migration'))->first(fn (string $path): bool => str_ends_with($path, '.md')));
@@ -69,14 +69,14 @@ it('migrates identity end to end and the old password works', function () {
 });
 
 it('rejects a blocked v1 account at the v2 login form', function () {
-    $this->artisan('legacy:migrate')->assertExitCode(0);
+    $this->artisan('legacy:migrate', ['--until' => 'reviewer'])->assertExitCode(0);
 
     $this->post('/login', ['email' => 'diblokir@itk.test', 'password' => 'lama-rahasia'])->assertSessionHasErrors('email');
     $this->assertGuest();
 });
 
 it('sends an unverified registrant to email verification', function () {
-    $this->artisan('legacy:migrate')->assertExitCode(0);
+    $this->artisan('legacy:migrate', ['--until' => 'reviewer'])->assertExitCode(0);
 
     $this->post('/login', ['email' => 'baru@itk.test', 'password' => 'lama-rahasia']);
     $this->get('/dashboard')->assertRedirect(route('verification.notice'));

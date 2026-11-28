@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  *
  * @return array{submission: FormSubmission, profiles: array<int, UserProfile>}
  */
-function memberFixture(): array
+function migMemberFixture(): array
 {
     legacyFixture('submissions', 'submission_members', 'submission_member_statuses');
     legacyInsert('submission_member_statuses', [
@@ -35,7 +35,7 @@ function memberFixture(): array
 }
 
 /** @param  array<string, scalar|null>  $overrides */
-function memberRow(int $id, int $profile, int $status, array $overrides = []): array
+function migMemberRow(int $id, int $profile, int $status, array $overrides = []): array
 {
     return array_merge(['id' => $id, 'submission_id' => 10, 'user_profile_id' => $profile, 'submission_member_status_id' => $status,
         'created_at' => '2024-02-01 03:00:00', 'updated_at' => '2024-03-01 03:00:00'], $overrides);
@@ -50,9 +50,9 @@ function memberRun(): MigrationContext
 }
 
 it('skips the proposer row and maps member statuses', function () {
-    ['submission' => $submission, 'profiles' => $profiles] = memberFixture();
+    ['submission' => $submission, 'profiles' => $profiles] = migMemberFixture();
     legacyInsert('submission_members', [
-        memberRow(1, 1, 1), memberRow(2, 2, 2), memberRow(3, 3, 3), memberRow(4, 4, 4), memberRow(5, 5, 5),
+        migMemberRow(1, 1, 1), migMemberRow(2, 2, 2), migMemberRow(3, 3, 3), migMemberRow(4, 4, 4), migMemberRow(5, 5, 5),
     ]);
 
     $context = memberRun();
@@ -66,8 +66,8 @@ it('skips the proposer row and maps member statuses', function () {
 });
 
 it('[BR-SM-07] gives no access to a member who has not accepted', function () {
-    ['submission' => $submission, 'profiles' => $profiles] = memberFixture();
-    legacyInsert('submission_members', [memberRow(2, 2, 2), memberRow(3, 3, 3), memberRow(4, 4, 4)]);
+    ['submission' => $submission, 'profiles' => $profiles] = migMemberFixture();
+    legacyInsert('submission_members', [migMemberRow(2, 2, 2), migMemberRow(3, 3, 3), migMemberRow(4, 4, 4)]);
 
     memberRun();
 
@@ -77,8 +77,8 @@ it('[BR-SM-07] gives no access to a member who has not accepted', function () {
 });
 
 it('merges duplicate members, keeping the active one', function () {
-    ['submission' => $submission, 'profiles' => $profiles] = memberFixture();
-    legacyInsert('submission_members', [memberRow(1, 2, 3), memberRow(2, 2, 2), memberRow(3, 3, 2), memberRow(4, 3, 2)]);
+    ['submission' => $submission, 'profiles' => $profiles] = migMemberFixture();
+    legacyInsert('submission_members', [migMemberRow(1, 2, 3), migMemberRow(2, 2, 2), migMemberRow(3, 3, 2), migMemberRow(4, 3, 2)]);
 
     $context = memberRun();
 
@@ -89,9 +89,9 @@ it('merges duplicate members, keeping the active one', function () {
 });
 
 it('reports members of submissions that were not migrated', function () {
-    memberFixture();
+    migMemberFixture();
     legacyInsert('submission_members', [
-        memberRow(1, 2, 2, ['submission_id' => 11]), memberRow(2, 99, 2), memberRow(3, 3, 2),
+        migMemberRow(1, 2, 2, ['submission_id' => 11]), migMemberRow(2, 99, 2), migMemberRow(3, 3, 2),
     ]);
 
     $context = memberRun();
@@ -101,8 +101,8 @@ it('reports members of submissions that were not migrated', function () {
 });
 
 it('reports and skips an unknown member status', function () {
-    memberFixture();
-    legacyInsert('submission_members', [memberRow(1, 2, 6), memberRow(2, 3, 1), memberRow(3, 4, 2)]);
+    migMemberFixture();
+    legacyInsert('submission_members', [migMemberRow(1, 2, 6), migMemberRow(2, 3, 1), migMemberRow(3, 4, 2)]);
 
     $context = memberRun();
 
@@ -111,8 +111,8 @@ it('reports and skips an unknown member status', function () {
 });
 
 it('archives its source tables once and counts rows including the proposer pair', function () {
-    memberFixture();
-    legacyInsert('submission_members', [memberRow(1, 1, 1), memberRow(2, 2, 2), memberRow(3, 3, 3)]);
+    migMemberFixture();
+    legacyInsert('submission_members', [migMemberRow(1, 1, 1), migMemberRow(2, 2, 2), migMemberRow(3, 3, 3)]);
 
     $context = memberRun();
 
