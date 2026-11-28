@@ -8,6 +8,7 @@ use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\RowCount;
+use App\LegacyMigration\RuleSkip;
 use App\LegacyMigration\Step;
 use Illuminate\Support\Facades\DB;
 
@@ -55,10 +56,7 @@ final class MigrateOrganizations implements Step
             $original = LegacyRow::of($table, $raw);
             $sourceRows[] = $original;
 
-            $reason = $context->rules->skipReason($table, $original->id());
-            if ($reason !== null) {
-                $context->report->add(new Finding(self::NAME, FindingCode::SkippedByRule, $table, $original->id(), $reason));
-
+            if (RuleSkip::applies($context, self::NAME, $original)) {
                 continue;
             }
 

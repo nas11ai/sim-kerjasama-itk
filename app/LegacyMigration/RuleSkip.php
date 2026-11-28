@@ -1,9 +1,7 @@
 <?php
 
-namespace App\LegacyMigration\Schemes;
+namespace App\LegacyMigration;
 
-use App\LegacyMigration\LegacyRow;
-use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
 

@@ -4,9 +4,8 @@ namespace App\LegacyMigration\Steps;
 
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
-use App\LegacyMigration\Report\Finding;
-use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\RowCount;
+use App\LegacyMigration\RuleSkip;
 use App\LegacyMigration\Step;
 use Illuminate\Support\Facades\DB;
 
@@ -36,10 +35,7 @@ final class MigrateBudgetComponents implements Step
             $original = LegacyRow::of(self::SOURCE, $raw);
             $sourceRows[] = $original;
 
-            $reason = $context->rules->skipReason(self::SOURCE, $original->id());
-            if ($reason !== null) {
-                $context->report->add(new Finding(self::NAME, FindingCode::SkippedByRule, self::SOURCE, $original->id(), $reason));
-
+            if (RuleSkip::applies($context, self::NAME, $original)) {
                 continue;
             }
 

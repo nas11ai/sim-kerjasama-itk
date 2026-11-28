@@ -8,6 +8,7 @@ use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\RowCount;
+use App\LegacyMigration\RuleSkip;
 use Illuminate\Support\Facades\DB;
 
 /**
