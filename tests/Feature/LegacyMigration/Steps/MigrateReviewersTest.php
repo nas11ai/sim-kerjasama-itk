@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 beforeEach(function () {
     $this->seed(OrganizationSeeder::class);
     $this->seed(PermissionSeeder::class);
-    legacyFixture('faculties', 'study_programs', 'users', 'user_profiles', 'user_statuses', 'roles', 'submissions', 'submission_members', 'reviewers', 'reviewer_statuses');
+    legacyFixture('faculties', 'study_programs', 'users', 'user_profiles', 'user_statuses', 'roles', 'submissions', 'submission_members', 'reviewers', 'reviewer_statuses', 'reviewer_roles');
     legacyInsert('faculties', [['id' => 2, 'nama' => 'Jurusan Teknik Elektro, Informatika, dan Bisnis']]);
     legacyInsert('study_programs', [['id' => 11, 'faculty_id' => 2, 'nama' => 'Informatika']]);
     legacyInsert('user_statuses', [['id' => 1, 'nama' => 'Aktif']]);
@@ -58,6 +58,15 @@ function runReviewers(?RuleBook $rules = null): MigrationContext
 
     return $context;
 }
+
+it('archives the v1 reviewer_roles table, which has no v2 counterpart', function () {
+    legacyInsert('reviewer_roles', [['id' => 1, 'nama' => 'Reviewer Dokumen'], ['id' => 2, 'nama' => 'Reviewer PPK']]);
+    reviewerPerson(50, 1);
+    reviewerRow(1, 50, '2023', 1);
+    runReviewers();
+
+    expect(DB::table('legacy_records')->where('source_table', 'reviewer_roles')->count())->toBe(2);
+});
 
 it('merges yearly v1 rows into one reviewer per person', function () {
     reviewerPerson(50, 1);

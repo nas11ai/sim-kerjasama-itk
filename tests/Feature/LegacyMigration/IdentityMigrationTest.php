@@ -22,7 +22,7 @@ beforeEach(function () {
     legacyFixture(
         'faculties', 'study_programs', 'budget_plan_components', 'submission_types', 'scheme_types', 'schemes',
         'scheme_level_of_technology_readinesses', 'level_of_technology_readinesses', 'submissions', 'submission_members',
-        'users', 'user_profiles', 'user_statuses', 'roles', 'reviewers', 'reviewer_statuses',
+        'users', 'user_profiles', 'user_statuses', 'roles', 'reviewers', 'reviewer_statuses', 'reviewer_roles',
     );
     legacyInsert('faculties', [['id' => 2, 'nama' => 'Jurusan Teknik Elektro, Informatika, dan Bisnis']]);
     legacyInsert('study_programs', [['id' => 11, 'faculty_id' => 2, 'nama' => 'Informatika']]);

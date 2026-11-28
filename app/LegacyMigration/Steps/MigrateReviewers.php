@@ -3,7 +3,7 @@
 namespace App\LegacyMigration\Steps;
 
 use App\Actions\Identity\AppointReviewer;
-use App\LegacyMigration\Exceptions\MissingReferenceData;
+use App\LegacyMigration\Exceptions\MissingMapping;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\Finding;
@@ -35,11 +35,9 @@ final class MigrateReviewers implements Step
     public function run(MigrationContext $context): void
     {
         $activeStatusIds = $this->activeStatusIds($context);
-        $originals = [];
-        foreach ($context->source->table(self::SOURCE)->orderBy('id')->get() as $raw) {
-            $originals[] = LegacyRow::of(self::SOURCE, $raw);
-        }
-        $context->archive->archive(self::SOURCE, $originals);
+        // Keputusan builder 5 — Reviewer Dokumen/PPK hanya diarsip; v2 tidak punya padanannya.
+        $this->readAndArchive($context, 'reviewer_roles');
+        $originals = $this->readAndArchive($context, self::SOURCE);
 
         $people = $this->tenures($context, $originals, $activeStatusIds);
         $created = 0;
@@ -110,7 +108,7 @@ final class MigrateReviewers implements Step
     {
         $profile = DB::table('user_profiles')->where('id', $profileId)->first(['id', 'user_id']);
         if ($profile === null) {
-            throw MissingReferenceData::for('user_profiles', (string) $profileId);
+            throw MissingMapping::for('user_profiles', $profileId, 'user_profiles');
         }
 
         return LegacyRow::of('user_profiles', $profile)->int('user_id');
@@ -151,19 +149,27 @@ final class MigrateReviewers implements Step
      */
     private function activeStatusIds(MigrationContext $context): array
     {
-        $rows = [];
-        foreach ($context->source->table('reviewer_statuses')->orderBy('id')->get() as $raw) {
-            $rows[] = LegacyRow::of('reviewer_statuses', $raw);
-        }
-        $context->archive->archive('reviewer_statuses', $rows);
-
         $ids = [];
-        foreach ($rows as $row) {
+        foreach ($this->readAndArchive($context, 'reviewer_statuses') as $row) {
             if (trim($row->string('nama')) === self::ACTIVE) {
                 $ids[$row->id()] = true;
             }
         }
 
         return $ids;
+    }
+
+    /**
+     * @return list<LegacyRow>
+     */
+    private function readAndArchive(MigrationContext $context, string $table): array
+    {
+        $rows = [];
+        foreach ($context->source->table($table)->orderBy('id')->get() as $raw) {
+            $rows[] = LegacyRow::of($table, $raw);
+        }
+        $context->archive->archive($table, $rows);
+
+        return $rows;
     }
 }
