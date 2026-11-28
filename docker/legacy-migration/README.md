@@ -172,6 +172,8 @@ Delapan langkah sesudah MIG-2, semuanya lewat `DB::table()` (ADR 0020):
 siklus monev untuk enam periode v1 yang masih aktif (#24, #25, #27, #28, #29, #32). Hanya id, tanpa data pribadi. Nilai
 yang masih `null` menghentikan langkah `periode` dengan daftar id dan kunci yang kosong (tugas P9 di
 [`keputusan-pemilik.md`](../../docs/plans/keputusan-pemilik.md)). Periode tidak aktif tidak perlu: tanggalnya diturunkan.
+Tanggal yang salah urut menurut cek kesiapan v2 (BR-FE-36) juga menghentikan jalan dengan pesan
+`submission_periods#<id>.<kunci>: tidak boleh lebih awal dari ...`, misalnya Batas Evaluasi sebelum Batas Pengiriman.
 
 **Keputusan builder MIG-3 (pemilik boleh membalik, tugas P10):**
 
@@ -196,18 +198,34 @@ yang masih `null` menghentikan langkah `periode` dengan daftar id dan kunci yang
 BR-SM-01: index unik pengajuan aktif mengecualikan baris ber-`legacy_id`, tetapi penjaga PHP tetap menghitungnya, jadi peneliti
 yang punya pengajuan v1 aktif tetap tidak bisa mengirim pengajuan v2 kedua ke skema yang sama.
 
-**Latihan MIG-3 2026-11-28 pada dump asli** (target `simpas_migrasi` kosong, storage v1 berupa direktori kosong): kode
-keluar 0, durasi 10 detik. Hitungan sumber ke target: `submission_types` 6 ke 6 tahap (19 langkah: 6 Pengajuan, 7 Laporan
-Monev, 6 Unggah Luaran), `submission_periods` 29 ke 29, `submissions` 2.173 ke 2.173 (Disetujui 1.907, Ditolak 163, Perlu
-Revisi 57, Dikirim Ulang 9, draf 25, Dikirim 10, Sedang Dinilai 2), `submission_members` 5.585 ke 3.554 anggota (2.022 ketua
-menjadi `submitted_by`, 9 pasangan ganda digabung), `submission_student_members` 7.011 ke 6.953 (58 baris pada 46 NIM ganda
-dilewati), `submission_partners` 2.793 ke 2.777 (16 tanpa nama), `submission_budget_plans` 27.403 ke 27.403,
-`submission_outers` 1.179 ke 1.179. Temuan MIG-3: `missing_file` 1.813 (semua proposal, karena storage kosong),
-`derived_value` 10 (6 Disetujui tanpa `is_submitted`, 4 nama periode ganda), `duplicate_row` 67, `invalid_value` 24 (16 mitra
-tanpa nama, 7 RAB dengan item atau satuan lebih dari 191 karakter dipotong, 1 RAB dengan total berbeda dari volume kali harga).
-Latihan menemukan satu bug: item RAB 238 karakter melebihi kolom v2 (191) dan menggagalkan langkah `rab`; kini dipotong dan
-dilaporkan, baris utuhnya tetap di `legacy_records`. Tanggal periode, batas skema, dan pilihan NIDN pada latihan itu hanya
-nilai sementara yang tidak di-commit.
+**Tanggal kirim.** Tanggal dan tahun pengajuan v2 dibaca dari entri audit submit pertama (W7, W149), jadi setiap pengajuan v1
+yang terkirim mendapat satu entri `Pengajuan disubmit` (log `audit`, `properties` hanya id v1) bertanggal `created_at` v1;
+draf tidak. `created_at` v1 yang kosong diturunkan dari `updated_at`, lalu `open_time` periode, lalu jangkar Form v1
+(`derived_value` "created_at kosong, diturunkan dari ..."). Tabel hitungan memuat baris `submissions` ke `activity_log`.
+
+**Teks panjang.** Kolom teks v2 lebih pendek daripada v1 (panjangnya dibaca dari skema target, kini 191 karakter): item dan
+satuan RAB, nama dan prodi mahasiswa, nama dan kontak mitra, serta nama periode (sebelum akhiran) dipotong per karakter dan
+dilaporkan `invalid_value` "<kolom> dipotong ke 191 karakter"; baris utuhnya tetap di `legacy_records`. NIM tidak dipotong:
+baris dengan NIM terlalu panjang dilewati (`invalid_value` "nim melebihi panjang kolom").
+
+**Proposal.** File proposal disalin di dalam transaksi langkah `pengajuan`. Penyalinan dan durasinya belum dilatih pada storage
+v1 asli: latihan memakai storage kosong, jadi semua proposal menjadi `missing_file` (tugas P4).
+
+**Latihan MIG-3 2026-11-28 pada dump asli** (target `simpas_migrasi` kosong, storage v1 berupa direktori kosong; diulang
+sesudah perbaikan review akhir): kode keluar 0, durasi 9 detik. Hitungan sumber ke target: `submission_types` 6 ke 6 tahap
+(19 langkah: 6 Pengajuan, 7 Laporan Monev, 6 Unggah Luaran), `submission_periods` 29 ke 29, `submissions` 2.173 ke 2.173
+(Disetujui 1.907, Ditolak 163, Perlu Revisi 57, Dikirim Ulang 9, draf 25, Dikirim 10, Sedang Dinilai 2), 2.148 pengajuan
+terkirim ke 2.148 entri audit `Pengajuan disubmit` di `activity_log` (tahun kirim 2018 sampai 2026), `submission_members`
+5.585 ke 3.554 anggota (2.022 ketua menjadi `submitted_by`, 9 pasangan ganda digabung), `submission_student_members` 7.011
+ke 6.953 (58 baris pada 46 NIM ganda dilewati), `submission_partners` 2.793 ke 2.777 (16 tanpa nama),
+`submission_budget_plans` 27.403 ke 27.403, `submission_outers` 1.179 ke 1.179. Temuan MIG-3: `missing_file` 1.813 (semua
+proposal, karena storage kosong), `derived_value` 12 (6 Disetujui tanpa `is_submitted`, 4 nama periode ganda, 2 pengajuan
+tanpa `created_at` yang diturunkan dari `open_time` periode), `duplicate_row` 67, `invalid_value` 24 (16 mitra tanpa nama,
+7 item RAB "item_name dipotong ke 191 karakter", 1 RAB dengan total berbeda dari volume kali harga). Tidak ada nama
+mahasiswa, prodi, mitra, atau periode yang dipotong, dan tidak ada NIM yang terlalu panjang. Latihan pertama menemukan satu
+bug: item RAB 238 karakter melebihi kolom v2 (191) dan menggagalkan langkah `rab`; kini semua kolom teks bebas MIG-3
+dipotong dan dilaporkan, baris utuhnya tetap di `legacy_records`. Tanggal periode, batas skema, dan pilihan NIDN pada
+latihan itu hanya nilai sementara yang tidak di-commit.
 
 ## File v1
 
