@@ -12,6 +12,7 @@ use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\PeriodDates;
 use App\LegacyMigration\Periods\LinkedTypes;
 use App\LegacyMigration\Periods\PeriodCalendar;
+use App\LegacyMigration\Periods\PeriodDateOrder;
 use App\LegacyMigration\Periods\PeriodNames;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
@@ -141,7 +142,10 @@ final class MigratePeriods implements Step
             return PeriodCalendar::closed($close, $row->localDateTime('last_progress_time') ?? $close, $cycles);
         }
 
-        return [['type' => DeadlineType::Submit, 'cycle' => null, 'at' => $close], ...$this->dates->dates($row->id(), $cycles)];
+        $owner = $this->dates->dates($row->id(), $cycles);
+        PeriodDateOrder::afterClose($row->id(), $close, $owner);
+
+        return [['type' => DeadlineType::Submit, 'cycle' => null, 'at' => $close], ...$owner];
     }
 
     /**

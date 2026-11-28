@@ -4,11 +4,12 @@ namespace App\LegacyMigration;
 
 use App\Enums\DeadlineType;
 use App\LegacyMigration\Exceptions\InvalidRule;
+use App\LegacyMigration\Periods\PeriodDateOrder;
 use Carbon\CarbonImmutable;
 
 /**
  * Tanggal evaluasi, revisi, luaran, dan monev periode v1 yang masih aktif, diisi pemilik di
- * database/legacy/period_dates.php sebagai jam dinding zona aplikasi ('YYYY-MM-DD HH:MM').
+ * database/legacy/period_dates.php sebagai jam dinding Makassar ('YYYY-MM-DD HH:MM'), zona yang sama dengan LegacyRow.
  * Batas Pengiriman tidak ada di sini: v1 sudah menyimpannya (close_time). BR-FE-25: jenis tenggat tetap.
  */
 final readonly class PeriodDates
@@ -106,6 +107,7 @@ final readonly class PeriodDates
                 throw InvalidRule::file('kunci tanggal periode harus id periode v1 (bilangan bulat)');
             }
             $periods[$id] = self::period($id, $entry);
+            PeriodDateOrder::inFile($id, $periods[$id]);
         }
 
         return new self($periods);
@@ -182,7 +184,7 @@ final readonly class PeriodDates
         if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $text) !== 1 || !CarbonImmutable::canBeCreatedFromFormat($text, 'Y-m-d H:i')) {
             throw InvalidRule::at('submission_periods', $id, (string) $key, 'harus "YYYY-MM-DD HH:MM"');
         }
-        $at = CarbonImmutable::parse($text, config()->string('app.timezone'));
+        $at = CarbonImmutable::parse($text, LegacyRow::LOCAL_ZONE);
         // Round trip menolak tanggal yang digulung ('2026-02-31').
         if ($at->format('Y-m-d H:i') !== $text) {
             throw InvalidRule::at('submission_periods', $id, (string) $key, 'harus "YYYY-MM-DD HH:MM"');

@@ -14,7 +14,8 @@ use DateTimeZone;
  */
 final class LegacyRow
 {
-    private const LOCAL_ZONE = 'Asia/Makassar';
+    /** Zona jam dinding kolom jadwal v1 dan berkas tanggal pemilik. */
+    public const LOCAL_ZONE = 'Asia/Makassar';
 
     private const DATE = 'Y-m-d';
 

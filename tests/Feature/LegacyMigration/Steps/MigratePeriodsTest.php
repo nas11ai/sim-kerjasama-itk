@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\DeadlineType;
+use App\LegacyMigration\Exceptions\InvalidRule;
 use App\LegacyMigration\Exceptions\MissingPeriodDates;
 use App\LegacyMigration\PeriodDates;
 use App\LegacyMigration\Report\FindingCode;
@@ -77,7 +78,7 @@ it('reads active period dates from the owner file', function () {
     legacyInsert('submissions', [['id' => 12, 'submission_type_id' => 1, 'submission_period_id' => 25, 'created_at' => '2026-02-01 00:00:00']]);
 
     $context = periodsRun([25 => [
-        'evaluation' => '2026-12-10 23:59', 'revision' => '2026-12-20 12:00', 'output' => '2027-03-01 00:00',
+        'evaluation' => '2027-01-10 23:59', 'revision' => '2027-01-20 12:00', 'output' => '2027-03-01 00:00',
         'monev' => [
             1 => ['submit' => '2027-01-01 08:00', 'evaluation' => '2027-01-15 08:00'],
             2 => ['submit' => '2027-02-01 08:00', 'evaluation' => '2027-02-15 08:00'],
@@ -85,9 +86,24 @@ it('reads active period dates from the owner file', function () {
     ]]);
 
     $periodId = $context->ids->require('submission_periods', 25, 'submission_periods');
-    expect(periodsDates($periodId))->toContain(['revision', null, '2026-12-20 12:00:00'], ['submit', null, '2026-12-31 00:00:00'], ['submit', 2, '2027-02-01 08:00:00'])
+    expect(periodsDates($periodId))->toContain(['revision', null, '2027-01-20 12:00:00'], ['submit', null, '2026-12-31 00:00:00'], ['submit', 2, '2027-02-01 08:00:00'])
         ->and(DB::table('submission_dates')->count())->toBe(8);
 });
+
+it('[BR-FE-36] rejects owner dates earlier than the submission deadline of an active period', function (array $change, string $message) {
+    legacyInsert('submission_periods', [periodsRow(25, 'Aktif', '2026-12-31 00:00:00', '2027-03-01 00:00:00')]);
+    legacyInsert('submissions', [['id' => 12, 'submission_type_id' => 1, 'submission_period_id' => 25, 'created_at' => '2026-02-01 00:00:00']]);
+    $dates = array_replace_recursive([
+        'evaluation' => '2026-12-31 00:00', 'revision' => '2027-01-20 12:00', 'output' => '2027-03-01 00:00',
+        'monev' => [1 => ['submit' => '2027-01-01 08:00', 'evaluation' => '2027-01-15 08:00'], 2 => ['submit' => '2027-02-01 08:00', 'evaluation' => '2027-02-15 08:00']],
+    ], $change);
+
+    expect(fn () => periodsRun([25 => $dates]))->toThrow(InvalidRule::class, $message)
+        ->and(DB::table('submission_periods')->count())->toBe(0);
+})->with([
+    'evaluation' => [['evaluation' => '2026-12-30 23:59'], 'submission_periods#25.evaluation: tidak boleh lebih awal dari close_time'],
+    'first monev report' => [['monev' => [1 => ['submit' => '2026-12-30 08:00', 'evaluation' => '2026-12-30 09:00']]], 'submission_periods#25.monev.1.submit: tidak boleh lebih awal dari close_time'],
+]);
 
 it('stops listing every active period without owner dates', function () {
     legacyInsert('submission_periods', [

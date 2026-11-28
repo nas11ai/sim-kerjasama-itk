@@ -78,6 +78,25 @@ it('rejects unknown keys and cycles outside 1..10', function (array $entry, stri
     'cycle eleven' => [['monev' => [11 => ['submit' => null, 'evaluation' => null]]], 'submission_periods#25.monev.11: siklus harus 1..10'],
 ]);
 
+it('[BR-FE-36] rejects owner dates in an order the v2 readiness check blocks', function (array $change, string $message) {
+    $entry = array_replace_recursive(periodDatesFilled(), $change);
+
+    expect(fn () => PeriodDates::of([25 => $entry]))->toThrow(InvalidRule::class, $message);
+})->with([
+    'revision before evaluation' => [['revision' => '2026-12-09 23:59'], 'submission_periods#25.revision: tidak boleh lebih awal dari evaluation'],
+    'monev evaluation before its submit' => [['monev' => [1 => ['evaluation' => '2026-07-31 08:00']]], 'submission_periods#25.monev.1.evaluation: tidak boleh lebih awal dari monev.1.submit'],
+    'later cycle submitted first' => [['monev' => [2 => ['submit' => '2026-07-01 08:00']]], 'submission_periods#25.monev.2.submit: tidak boleh lebih awal dari monev.1.submit'],
+]);
+
+it('[BR-FE-36] accepts equal dates and compares only the dates that are filled', function () {
+    $entry = array_replace_recursive(periodDatesFilled(), [
+        'revision' => '2026-12-10 23:59',
+        'monev' => [1 => ['submit' => null], 2 => ['submit' => '2026-07-01 08:00', 'evaluation' => '2026-07-01 08:00']],
+    ]);
+
+    expect(PeriodDates::of([25 => $entry])->missing(25, 2))->toBe(['monev.1.submit']);
+});
+
 it('rejects a non-integer period key', function () {
     expect(fn () => PeriodDates::of(['x' => []]))->toThrow(InvalidRule::class);
 });
