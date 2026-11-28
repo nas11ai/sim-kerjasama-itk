@@ -116,7 +116,7 @@ function legacyStorage(): string
     if (!app()->bound($key)) {
         $root = sys_get_temp_dir().'/legacy-storage-'.uniqid('', true);
         File::ensureDirectoryExists($root);
-        register_shutdown_function(static fn () => File::deleteDirectory($root));
+        legacyStorageRoots($root);
         app()->instance($key, $root);
     }
 
@@ -126,6 +126,33 @@ function legacyStorage(): string
     }
 
     return $root;
+}
+
+/**
+ * Mengumpulkan akar tmp dan membuang semuanya dalam satu shutdown function. Closure tidak boleh
+ * memakai container: saat shutdown aplikasi sudah dibongkar.
+ *
+ * @return list<string>
+ */
+function legacyStorageRoots(?string $add = null): array
+{
+    static $roots = [];
+    static $registered = false;
+
+    if ($add !== null) {
+        $roots[] = $add;
+    }
+    if (!$registered) {
+        $registered = true;
+        register_shutdown_function(static function () use (&$roots): void {
+            $files = new Illuminate\Filesystem\Filesystem;
+            foreach ($roots as $root) {
+                $files->deleteDirectory($root);
+            }
+        });
+    }
+
+    return $roots;
 }
 
 function putLegacy(string $relativePath, string $bytes): void
