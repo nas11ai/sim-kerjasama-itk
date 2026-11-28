@@ -74,6 +74,9 @@ final class MigrateOrganizations implements Step
         return $row === null ? null : LegacyRow::of(self::TABLE, $row)->id();
     }
 
+    /**
+     * Kunci `v1` sengaja bukan `legacy`: di v2 `metadata.legacy.study_program_id` berarti id study_programs v2.
+     */
     private function create(MigrationContext $context, LegacyRow $row, int $parentId): int
     {
         $isFaculty = $row->table() === 'faculties';
@@ -84,7 +87,7 @@ final class MigrateOrganizations implements Step
             'type' => $type,
             'parent_id' => $parentId,
             'is_active' => true,
-            'metadata' => json_encode(['legacy' => [$isFaculty ? 'faculty_id' : 'study_program_id' => $row->id()]], JSON_THROW_ON_ERROR),
+            'metadata' => json_encode(['v1' => [$isFaculty ? 'faculty_id' : 'study_program_id' => $row->id()]], JSON_THROW_ON_ERROR),
             'created_at' => $row->utcDateTime('created_at'),
             'updated_at' => $row->utcDateTime('updated_at'),
         ]);

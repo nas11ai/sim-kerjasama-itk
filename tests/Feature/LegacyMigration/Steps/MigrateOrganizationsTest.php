@@ -55,7 +55,7 @@ it('creates an unmatched prodi under its mapped jurusan and reports it', functio
     expect($mmt->parent?->name)->toBe('Jurusan Teknik Elektro, Informatika, dan Bisnis')
         ->and($mmt->type)->toBe('study_program')
         ->and($mmt->is_active)->toBeTrue()
-        ->and($mmt->metadata)->toBe(['legacy' => ['study_program_id' => 26]])
+        ->and($mmt->metadata)->toBe(['v1' => ['study_program_id' => 26]])
         ->and($context->ids->require('study_programs', 26, 'organizations'))->toBe($mmt->id)
         ->and(ids($context->report, FindingCode::CreatedReference))->toBe([26]);
 });
@@ -69,7 +69,7 @@ it('creates an unmatched jurusan under the institution and reports it', function
 
     expect($baru->type)->toBe('department')
         ->and($baru->parent_id)->toBe(Organization::where('type', 'institution')->sole()->id)
-        ->and($baru->metadata)->toBe(['legacy' => ['faculty_id' => 9]])
+        ->and($baru->metadata)->toBe(['v1' => ['faculty_id' => 9]])
         ->and(ids($context->report, FindingCode::CreatedReference))->toBe([9, 26]);
 });
 
