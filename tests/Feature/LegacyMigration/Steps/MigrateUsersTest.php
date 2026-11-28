@@ -6,6 +6,8 @@ use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\Steps\MigrateUsers;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Cache\Events\ForgettingKey;
+use Illuminate\Cache\Events\KeyForgetFailed;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -153,15 +155,24 @@ it('skips a user listed in the rule book', function () {
         ->and(DB::table('legacy_records')->where('source_table', 'users')->count())->toBe(1);
 });
 
+it('archives the role and status lookup tables', function () {
+    legacyUser(5, [], 'Dosen Uji');
+    app(MigrateUsers::class)->run(legacyContext());
+
+    expect(DB::table('legacy_records')->where('source_table', 'roles')->count())->toBe(3)
+        ->and(DB::table('legacy_records')->where('source_table', 'user_statuses')->count())->toBe(2);
+});
+
 it('fires no model events or notifications', function () {
     legacyUser(5, ['role_id' => 2], 'Operator');
     Notification::fake();
-    // Hanya event siklus hidup model yang dipalsukan; boot model dan event cache dari
-    // forgetCachedPermissions() memang terjadi dan tidak bermakna.
-    Event::fake(array_map(
-        static fn (string $event): string => "eloquent.{$event}: ".User::class,
-        ['creating', 'created', 'saving', 'saved', 'updating', 'updated'],
-    ));
+    // Pengecualian hanya derau terukur: boot model User dan event cache dari forgetCachedPermissions().
+    Event::fakeExcept([
+        'eloquent.booting: '.User::class,
+        'eloquent.booted: '.User::class,
+        ForgettingKey::class,
+        KeyForgetFailed::class,
+    ]);
     app(MigrateUsers::class)->run(legacyContext());
 
     Notification::assertNothingSent();

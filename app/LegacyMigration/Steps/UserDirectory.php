@@ -54,9 +54,15 @@ final class UserDirectory
      */
     private function namesOf(string $table): array
     {
+        $rows = [];
+        foreach ($this->context->source->table($table)->orderBy('id')->get() as $raw) {
+            $rows[] = LegacyRow::of($table, $raw);
+        }
+        // Tanpa baris ini users.role_id dan user_status_id di arsip tidak punya nama begitu v1 hilang.
+        $this->context->archive->archive($table, $rows);
+
         $names = [];
-        foreach ($this->context->source->table($table)->get() as $raw) {
-            $row = LegacyRow::of($table, $raw);
+        foreach ($rows as $row) {
             $names[$row->id()] = trim($row->string('nama'));
         }
 
