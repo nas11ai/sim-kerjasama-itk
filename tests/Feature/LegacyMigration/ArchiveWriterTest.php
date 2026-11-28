@@ -1,9 +1,9 @@
 <?php
 
-use App\LegacyMigration\Report\MigrationReport;
-use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\ArchiveWriter;
 use App\LegacyMigration\LegacyRow;
+use App\LegacyMigration\Report\FindingCode;
+use App\LegacyMigration\Report\MigrationReport;
 use Illuminate\Support\Facades\DB;
 
 it('archives raw rows without the dropped columns', function () {

@@ -1,7 +1,7 @@
 <?php
 
-use Illuminate\Database\QueryException;
 use App\LegacyMigration\LegacySource;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 it('reads legacy tables through the legacy connection', function () {

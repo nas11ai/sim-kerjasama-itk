@@ -1,9 +1,9 @@
 <?php
 
-use Illuminate\Support\Facades\DB;
-use Illuminate\Database\QueryException;
 use App\LegacyMigration\Exceptions\MissingMapping;
 use App\LegacyMigration\IdMap;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 
 it('finds what it recorded', function () {
     $map = app(IdMap::class);

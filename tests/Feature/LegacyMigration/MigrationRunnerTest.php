@@ -1,7 +1,7 @@
 <?php
 
-use App\LegacyMigration\Exceptions\MissingMapping;
 use App\LegacyMigration\Exceptions\DuplicateStepName;
+use App\LegacyMigration\Exceptions\MissingMapping;
 use App\LegacyMigration\Exceptions\TargetNotEmpty;
 use App\LegacyMigration\Exceptions\UnknownStep;
 use App\LegacyMigration\FailureDescription;
