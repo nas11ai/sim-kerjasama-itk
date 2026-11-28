@@ -23,26 +23,15 @@ final readonly class SchemeLimits
             throw InvalidRule::file('berkas batas skema tidak ditemukan');
         }
 
-        return self::of(self::raw($path));
+        return self::build((new RuleValue(require $path))->entries() ?? throw InvalidRule::file('batas skema harus mengembalikan array'));
     }
 
     /**
-     * @param  array<array-key, mixed>  $limits  id skema v1 => nilai per kolom
+     * @param  array<int, array<string, int|string|float|null>>  $limits  id skema v1 => nilai per kolom
      */
     public static function of(array $limits): self
     {
-        $filled = [];
-        foreach ((new RuleValue($limits))->entries() ?? [] as $id => $entry) {
-            if (!is_int($id)) {
-                throw InvalidRule::file('kunci batas skema harus id skema v1 (bilangan bulat)');
-            }
-            $values = self::values($id, $entry);
-            if ($values !== null) {
-                $filled[$id] = $values;
-            }
-        }
-
-        return new self($filled);
+        return self::build((new RuleValue($limits))->entries() ?? []);
     }
 
     /**
@@ -54,13 +43,22 @@ final readonly class SchemeLimits
     }
 
     /**
-     * @return array<array-key, mixed>
+     * @param  array<array-key, RuleValue>  $entries
      */
-    private static function raw(string $path): array
+    private static function build(array $entries): self
     {
-        $loaded = require $path;
+        $filled = [];
+        foreach ($entries as $id => $entry) {
+            if (!is_int($id)) {
+                throw InvalidRule::file('kunci batas skema harus id skema v1 (bilangan bulat)');
+            }
+            $values = self::values($id, $entry);
+            if ($values !== null) {
+                $filled[$id] = $values;
+            }
+        }
 
-        return is_array($loaded) ? $loaded : throw InvalidRule::file('batas skema harus mengembalikan array');
+        return new self($filled);
     }
 
     /**
