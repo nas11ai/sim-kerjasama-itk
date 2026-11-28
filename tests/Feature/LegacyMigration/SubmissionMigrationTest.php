@@ -139,14 +139,30 @@ it('archives every source table at most once', function () {
         ->and(DB::table('legacy_records')->where('source_table', 'submissions')->count())->toBe(2);
 });
 
-it('counts rows for every MIG-3 step in the report', function () {
+it('counts source and target rows for every MIG-3 step in the report', function () {
     $this->artisan('legacy:migrate')->assertExitCode(0);
 
     $json = collect(Storage::disk('local')->files('legacy-migration'))->first(fn (string $path): bool => str_ends_with($path, '.json'));
     $counts = json_decode((string) Storage::disk('local')->get((string) $json), true)['counts'];
 
-    expect(array_values(array_unique(array_column($counts, 'step'))))
-        ->toContain('form-v1', 'periode', 'pengajuan', 'anggota', 'mahasiswa', 'mitra', 'rab', 'target-luaran');
+    $mig3 = ['form-v1', 'periode', 'pengajuan', 'anggota', 'mahasiswa', 'mitra', 'rab', 'target-luaran'];
+    $rows = array_values(array_map(
+        static fn (array $count): string => "{$count['step']} {$count['source_table']} {$count['source_rows']} > {$count['target_table']} {$count['target_rows']}",
+        array_filter($counts, static fn (array $count): bool => in_array($count['step'], $mig3, true)),
+    ));
+
+    expect($rows)->toBe([
+        'form-v1 submission_types 1 > form_phases 1',
+        'periode submission_periods 1 > submission_periods 1',
+        'pengajuan submissions 2 > form_submissions 2',
+        'pengajuan submissions 2 > activity_log 2',
+        'anggota submission_members 2 > research_members 2',
+        'anggota submission_members 0 > form_submissions.submitted_by 0',
+        'mahasiswa submission_student_members 1 > student_members 1',
+        'mitra submission_partners 1 > submission_partners 1',
+        'rab submission_budget_plans 1 > budget_line_items 1',
+        'target-luaran submission_outers 1 > submission_target_outputs 1',
+    ]);
 });
 
 it('[W149] counts each migrated submission in its v1 submit year', function () {
