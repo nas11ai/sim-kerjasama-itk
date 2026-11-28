@@ -2,16 +2,15 @@
 
 namespace App\LegacyMigration\Steps;
 
+use App\LegacyMigration\ChunkedCopy;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
-use App\LegacyMigration\Report\RowCount;
 use App\LegacyMigration\RuleSkip;
 use App\LegacyMigration\Step;
 use App\LegacyMigration\Submissions\MigratedSubmissions;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Mitra pengajuan v1 menjadi submission_partners (BR-SM-21). Jabatan, alamat, dan telepon tidak punya kolom sendiri,
@@ -21,8 +20,6 @@ final class MigratePartners implements Step
 {
     public const NAME = 'mitra';
 
-    private const BATCH = 500;
-
     public function name(): string
     {
         return self::NAME;
@@ -30,17 +27,8 @@ final class MigratePartners implements Step
 
     public function run(MigrationContext $context): void
     {
-        [$total, $written] = [0, 0];
         $submissions = MigratedSubmissions::load($context);
-        foreach ($context->source->table('submission_partners')->orderBy('id')->get()->chunk(self::BATCH) as $chunk) {
-            $originals = array_map(static fn (object $raw): LegacyRow => LegacyRow::of('submission_partners', $raw), $chunk->all());
-            $rows = array_values(array_filter(array_map(fn (LegacyRow $original): ?array => $this->row($context, $submissions, $original), $originals)));
-            $rows === [] || DB::table('submission_partners')->insert($rows);
-            $context->archive->archive('submission_partners', $originals);
-            $total += count($originals);
-            $written += count($rows);
-        }
-        $context->report->count(new RowCount(self::NAME, 'submission_partners', $total, 'submission_partners', $written));
+        (new ChunkedCopy($context, self::NAME))->run('submission_partners', 'submission_partners', fn (LegacyRow $original): ?array => $this->row($context, $submissions, $original));
     }
 
     /**

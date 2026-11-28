@@ -2,17 +2,17 @@
 
 namespace App\LegacyMigration\Steps;
 
+use App\LegacyMigration\ArchivedRows;
+use App\LegacyMigration\ChunkedCopy;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
-use App\LegacyMigration\Report\RowCount;
 use App\LegacyMigration\RuleSkip;
 use App\LegacyMigration\Rupiah;
 use App\LegacyMigration\Step;
 use App\LegacyMigration\Submissions\MigratedSubmissions;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -24,8 +24,6 @@ final class MigrateBudgetLines implements Step
 {
     public const NAME = 'rab';
 
-    private const BATCH = 500;
-
     public function name(): string
     {
         return self::NAME;
@@ -34,28 +32,19 @@ final class MigrateBudgetLines implements Step
     public function run(MigrationContext $context): void
     {
         $submissions = MigratedSubmissions::load($context);
-        [$total, $written] = [0, 0];
-        foreach ($context->source->table('submission_budget_plans')->orderBy('id')->get()->chunk(self::BATCH) as $chunk) {
-            $originals = array_map(static fn (object $raw): LegacyRow => LegacyRow::of('submission_budget_plans', $raw), $chunk->all());
-            $rows = array_values(array_filter(array_map(fn (LegacyRow $original): ?array => $this->row($context, $submissions, $original), $originals)));
-            $rows === [] || DB::table('budget_line_items')->insert($rows);
-            $context->archive->archive('submission_budget_plans', $originals);
-            $total += count($originals);
-            $written += count($rows);
-        }
-        $context->report->count(new RowCount(self::NAME, 'submission_budget_plans', $total, 'budget_line_items', $written));
-        $this->archiveAttachments($context);
+        (new ChunkedCopy($context, self::NAME))->run('submission_budget_plans', 'budget_line_items', fn (LegacyRow $original): ?array => $this->row($context, $submissions, $original));
+        $this->reportAttachments($context);
     }
 
     /**
      * @return array{form_submission_id: int, budget_component_id: int, item_name: string, unit: string, volume: int, unit_price: int, total: int, created_at: CarbonImmutable|null, updated_at: CarbonImmutable|null}|null
      */
-    private function row(MigrationContext $context, MigratedSubmissions $submissions, LegacyRow $source): ?array
+    private function row(MigrationContext $context, MigratedSubmissions $submissions, LegacyRow $original): ?array
     {
-        if (RuleSkip::applies($context, self::NAME, $source)) {
+        if (RuleSkip::applies($context, self::NAME, $original)) {
             return null;
         }
-        $row = $context->rules->apply($source);
+        $row = $context->rules->apply($original);
         $submission = $submissions->find($row->int('submission_id'));
         $component = $context->ids->find('budget_plan_components', $row->int('budget_plan_component_id'), 'budget_components');
         if ($submission === null || $component === null) {
@@ -84,19 +73,11 @@ final class MigrateBudgetLines implements Step
         ];
     }
 
-    private function archiveAttachments(MigrationContext $context): void
+    private function reportAttachments(MigrationContext $context): void
     {
-        foreach (['budget_plan_outer_types', 'budget_plan_outers'] as $table) {
-            $originals = [];
-            foreach ($context->source->table($table)->orderBy('id')->get() as $raw) {
-                $originals[] = LegacyRow::of($table, $raw);
-            }
-            $context->archive->archive($table, $originals);
-            if ($table === 'budget_plan_outers') {
-                foreach ($originals as $original) {
-                    $context->report->add(new Finding(self::NAME, FindingCode::InvalidValue, $table, $original->id(), 'lampiran RAB v1 belum dipetakan'));
-                }
-            }
+        ArchivedRows::read($context, 'budget_plan_outer_types');
+        foreach (ArchivedRows::read($context, 'budget_plan_outers') as $outer) {
+            $context->report->add(new Finding(self::NAME, FindingCode::InvalidValue, 'budget_plan_outers', $outer->id(), 'lampiran RAB v1 belum dipetakan'));
         }
     }
 }

@@ -2,16 +2,16 @@
 
 namespace App\LegacyMigration\Steps;
 
+use App\LegacyMigration\ArchivedRows;
+use App\LegacyMigration\ChunkedCopy;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
-use App\LegacyMigration\Report\RowCount;
 use App\LegacyMigration\RuleSkip;
 use App\LegacyMigration\Step;
 use App\LegacyMigration\Submissions\MigratedSubmissions;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Target luaran v1 menjadi submission_target_outputs (BR-SM-14). Nama jenis v1 dipetakan ke kode output_type_definitions;
@@ -20,8 +20,6 @@ use Illuminate\Support\Facades\DB;
 final class MigrateTargetOutputs implements Step
 {
     public const NAME = 'target-luaran';
-
-    private const BATCH = 500;
 
     private const CODES = [
         'Publikasi Ilmiah' => 'article', 'Artikel LPPM' => 'article', 'Pertemuan Ilmiah' => 'meeting',
@@ -37,16 +35,7 @@ final class MigrateTargetOutputs implements Step
     {
         $submissions = MigratedSubmissions::load($context);
         $types = $this->typeNames($context);
-        [$total, $written] = [0, 0];
-        foreach ($context->source->table('submission_outers')->orderBy('id')->get()->chunk(self::BATCH) as $chunk) {
-            $originals = array_map(static fn (object $raw): LegacyRow => LegacyRow::of('submission_outers', $raw), $chunk->all());
-            $rows = array_values(array_filter(array_map(fn (LegacyRow $original): ?array => $this->row($context, $submissions, $types, $original), $originals)));
-            $rows === [] || DB::table('submission_target_outputs')->insert($rows);
-            $context->archive->archive('submission_outers', $originals);
-            $total += count($originals);
-            $written += count($rows);
-        }
-        $context->report->count(new RowCount(self::NAME, 'submission_outers', $total, 'submission_target_outputs', $written));
+        (new ChunkedCopy($context, self::NAME))->run('submission_outers', 'submission_target_outputs', fn (LegacyRow $original): ?array => $this->row($context, $submissions, $types, $original));
     }
 
     /**
@@ -79,20 +68,14 @@ final class MigrateTargetOutputs implements Step
     }
 
     /**
-     * Jenis luaran v1 dibaca dan diarsip sekali di sini.
-     *
      * @return array<int, string>
      */
     private function typeNames(MigrationContext $context): array
     {
         $names = [];
-        $originals = [];
-        foreach ($context->source->table('submission_outer_types')->orderBy('id')->get() as $raw) {
-            $row = LegacyRow::of('submission_outer_types', $raw);
-            $originals[] = $row;
-            $names[$row->id()] = trim($row->nullableString('nama') ?? '');
+        foreach (ArchivedRows::read($context, 'submission_outer_types') as $type) {
+            $names[$type->id()] = trim($type->nullableString('nama') ?? '');
         }
-        $context->archive->archive('submission_outer_types', $originals);
 
         return $names;
     }
