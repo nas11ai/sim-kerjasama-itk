@@ -90,3 +90,18 @@ it('archives its tables once, reports attachments, never archives components, an
         ->and(ids($context->report, FindingCode::InvalidValue))->toBe([5])
         ->and($context->report->toJson())->toContain('"rab"')->toContain('"budget_line_items"');
 });
+
+it('cuts an item or unit longer than the v2 column and reports it, keeping the full row in the archive', function () {
+    budgetLineFixture();
+    $long = str_repeat('a', 238);
+    legacyInsert('submission_budget_plans', [budgetLineRow(1, ['item' => $long, 'satuan' => str_repeat('b', 192)]), budgetLineRow(2)]);
+
+    $context = budgetLineRun();
+
+    $line = DB::table('budget_line_items')->where('item_name', 'like', 'aaa%')->sole();
+    $archived = DB::table('legacy_records')->where('source_table', 'submission_budget_plans')->where('source_id', 1)->value('payload');
+    expect(mb_strlen($line->item_name))->toBe(191)
+        ->and(mb_strlen($line->unit))->toBe(191)
+        ->and(ids($context->report, FindingCode::InvalidValue))->toBe([1])
+        ->and($archived)->toContain($long);
+});
