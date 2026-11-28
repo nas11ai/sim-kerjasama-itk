@@ -1,6 +1,7 @@
 <?php
 
 use App\LegacyMigration\Exceptions\InvalidRule;
+use App\LegacyMigration\Exceptions\InvalidStorageRoot;
 use App\LegacyMigration\Exceptions\UnknownStep;
 use App\LegacyMigration\IdMap;
 use Illuminate\Support\Facades\File;
@@ -16,6 +17,8 @@ function migrateMarkdown(): string
 
     return (string) Storage::disk('local')->get($markdown[0]);
 }
+
+beforeEach(fn () => config(['legacy.storage_path' => legacyStorage()]));
 
 it('writes a failure entry and exits 1 for an unknown --until', function () {
     Storage::fake('local');
@@ -60,4 +63,13 @@ it('still writes the report and exits 1 when the target is not empty', function 
         ->assertExitCode(1);
 
     expect(Storage::disk('local')->files('legacy-migration'))->toHaveCount(2);
+});
+
+it('fails preparation when the v1 storage path is not configured', function () {
+    Storage::fake('local');
+    config(['legacy.storage_path' => null]);
+
+    $this->artisan('legacy:migrate')->assertExitCode(1);
+
+    expect(migrateMarkdown())->toContain('- persiapan: '.InvalidStorageRoot::class);
 });

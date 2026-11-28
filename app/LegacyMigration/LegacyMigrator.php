@@ -2,10 +2,11 @@
 
 namespace App\LegacyMigration;
 
+use App\LegacyMigration\Files\LegacyFiles;
 use App\LegacyMigration\Report\MigrationReport;
 
 /**
- * Satu kali jalan legacy:migrate ke target kosong (desain §6.1): muat berkas aturan,
+ * Satu kali jalan legacy:migrate ke target kosong (desain §6.1): muat berkas aturan dan akar storage v1,
  * lalu jalankan langkah. Saat ada yang dilempar, kegagalannya sudah tercatat di $report.
  */
 final readonly class LegacyMigrator
@@ -19,8 +20,9 @@ final readonly class LegacyMigrator
 
     public function migrate(MigrationReport $report, ?string $until): void
     {
-        $rules = $this->runner->loadRules($report, database_path('legacy/rules.php'));
-        $context = new MigrationContext($this->source, $this->ids, new ArchiveWriter($report), $report, $rules);
+        $rules = $this->runner->prepare($report, static fn (): RuleBook => RuleBook::fromFile(database_path('legacy/rules.php')));
+        $files = $this->runner->prepare($report, static fn (): LegacyFiles => LegacyFiles::fromConfig($report));
+        $context = new MigrationContext($this->source, $this->ids, new ArchiveWriter($report), $report, $rules, $files);
 
         $this->runner->run($this->registry->steps(), $context, $until);
     }

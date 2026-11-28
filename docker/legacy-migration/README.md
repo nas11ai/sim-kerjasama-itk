@@ -88,6 +88,29 @@ Opsi:
 Laporan selalu ditulis, juga saat gagal; kegagalan sebelum langkah pertama (berkas aturan, `--until` salah,
 target tidak kosong atau belum dimigrasi) tercatat sebagai `persiapan`. Kode keluar 1 berarti gagal.
 
+## File v1
+
+Unggahan v1 (mis. foto profil) hidup di storage v1, bukan di database. Migrasi menyalinnya dari salinan
+hanya-baca, jadi runner tidak pernah menyentuh storage v1 yang asli.
+
+1. Di server v1 salin storage ke mesin lokal. Perintah ini bisa diulang; pada hari pindah cukup jalankan lagi:
+
+   ```bash
+   rsync -a --delete <user>@<server-v1>:/path/simpas/storage/app/private/ /path/lokal/storage-v1/private/
+   ```
+
+2. Pasang salinan itu ke runner hanya-baca dan tunjuk lewat env (mount `:ro` membuat sumber file tidak bisa ditulis):
+
+   ```bash
+   -v /path/lokal/storage-v1:/legacy-storage:ro -e LEGACY_STORAGE_PATH=/legacy-storage
+   ```
+
+3. File yang dirujuk masuk ke `storage/app/private/legacy/`; manifestnya (jalur sumber dan target, ukuran, SHA-256,
+   status `copied`/`missing`/`rejected`) ada di tabel `legacy_files`. Jalur dan isi file tidak pernah masuk laporan,
+   hanya temuan `missing_file` dan `rejected_file` per baris dan kolom. `LEGACY_STORAGE_PATH` yang kosong atau
+   bukan direktori membuat jalan gagal di `persiapan`.
+4. Salinan storage berisi data pribadi: jangan simpan di dalam repo.
+
 ## Berhenti dan membuang
 
 Berhenti sementara (volume data tetap ada):

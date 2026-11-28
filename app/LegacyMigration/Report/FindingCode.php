@@ -19,6 +19,11 @@ enum FindingCode: string
     case ActiveSubmissionConflict = 'active_submission_conflict';
     case SkippedByRule = 'skipped_by_rule';
     case InvalidValue = 'invalid_value';
+    case MissingFile = 'missing_file';
+    case RejectedFile = 'rejected_file';
+    case CreatedReference = 'created_reference';
+    case DerivedValue = 'derived_value';
+    case UnverifiedRegistration = 'unverified_registration';
 
     /**
      * Judul bagian laporan.
@@ -38,6 +43,11 @@ enum FindingCode: string
             self::ActiveSubmissionConflict => 'Pengajuan aktif ganda (BR-SM-01)',
             self::SkippedByRule => 'Dilewati oleh berkas aturan',
             self::InvalidValue => 'Nilai sumber tidak sesuai bentuk kolom',
+            self::MissingFile => 'File hilang',
+            self::RejectedFile => 'File ditolak',
+            self::CreatedReference => 'Data acuan dibuat karena tidak ada padanan',
+            self::DerivedValue => 'Nilai diturunkan dari data lain',
+            self::UnverifiedRegistration => 'Pendaftaran belum diverifikasi email',
         };
     }
 }

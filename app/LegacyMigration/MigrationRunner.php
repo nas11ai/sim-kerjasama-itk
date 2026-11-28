@@ -6,6 +6,7 @@ use App\LegacyMigration\Exceptions\DuplicateStepName;
 use App\LegacyMigration\Exceptions\TargetNotEmpty;
 use App\LegacyMigration\Exceptions\UnknownStep;
 use App\LegacyMigration\Report\MigrationReport;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -22,10 +23,18 @@ final class MigrationRunner
      */
     public const PREPARATION = 'persiapan';
 
-    public function loadRules(MigrationReport $report, string $path): RuleBook
+    /**
+     * Membangun bahan jalan (berkas aturan, akar storage v1); kegagalannya dicatat sebagai persiapan.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $build
+     * @return T
+     */
+    public function prepare(MigrationReport $report, Closure $build)
     {
         try {
-            return RuleBook::fromFile($path);
+            return $build();
         } catch (Throwable $e) {
             throw $this->recorded($report, self::PREPARATION, $e);
         }
@@ -83,7 +92,7 @@ final class MigrationRunner
 
     private function guardEmptyTarget(): void
     {
-        foreach (['legacy_id_maps', 'form_submissions'] as $table) {
+        foreach (['legacy_id_maps', 'legacy_files', 'form_submissions'] as $table) {
             if (DB::table($table)->exists()) {
                 throw TargetNotEmpty::because($table);
             }

@@ -7,6 +7,7 @@
 // Hanya nama tabel dan kolom yang disimpan di repo, tidak ada baris data.
 
 use App\LegacyMigration\ArchiveWriter;
+use App\LegacyMigration\Files\LegacyFiles;
 use App\LegacyMigration\IdMap;
 use App\LegacyMigration\LegacySource;
 use App\LegacyMigration\MigrationContext;
@@ -16,7 +17,9 @@ use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\Step;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 function legacyFixture(string ...$tables): void
 {
@@ -100,7 +103,70 @@ function legacyContext(?MigrationReport $report = null): MigrationContext
         new ArchiveWriter($report),
         $report,
         RuleBook::empty(),
+        new LegacyFiles(legacyStorage(), Storage::fake('local'), $report),
     );
+}
+
+/**
+ * Akar salinan storage v1 untuk test ini (direktori tmp kosong, dibuang saat proses selesai).
+ */
+function legacyStorage(): string
+{
+    $key = 'legacy.test.storage';
+    if (!app()->bound($key)) {
+        $root = sys_get_temp_dir().'/legacy-storage-'.uniqid('', true);
+        File::ensureDirectoryExists($root);
+        register_shutdown_function(static fn () => File::deleteDirectory($root));
+        app()->instance($key, $root);
+    }
+
+    $root = app($key);
+    if (!is_string($root)) {
+        throw new LogicException('Akar storage v1 test tidak valid');
+    }
+
+    return $root;
+}
+
+function putLegacy(string $relativePath, string $bytes): void
+{
+    $file = legacyStorage().'/'.$relativePath;
+    File::ensureDirectoryExists(dirname($file));
+    File::put($file, $bytes);
+}
+
+function pngBytes(): string
+{
+    return imageBytes(static fn ($image): bool => imagepng($image));
+}
+
+/**
+ * JPEG valid; $minBytes menambah byte sesudah penanda akhir gambar supaya cukup besar (kasus lebih dari 2 MB).
+ */
+function jpgBytes(int $minBytes = 0): string
+{
+    $bytes = imageBytes(static fn ($image): bool => imagejpeg($image));
+
+    return $bytes.str_repeat("\0", max(0, $minBytes - strlen($bytes)));
+}
+
+/**
+ * @param  callable(GdImage): bool  $encode
+ */
+function imageBytes(callable $encode): string
+{
+    $image = imagecreatetruecolor(1, 1);
+    if ($image === false) {
+        throw new RuntimeException('GD tidak bisa membuat gambar');
+    }
+    ob_start();
+    $encode($image);
+    $bytes = ob_get_clean();
+    if ($bytes === false) {
+        throw new RuntimeException('GD tidak menghasilkan byte');
+    }
+
+    return $bytes;
 }
 
 /**

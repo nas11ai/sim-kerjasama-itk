@@ -2,6 +2,7 @@
 
 namespace App\LegacyMigration;
 
+use App\LegacyMigration\Files\LegacyFiles;
 use App\LegacyMigration\Report\MigrationReport;
 
 /**
@@ -16,5 +17,6 @@ final readonly class MigrationContext
         public ArchiveWriter $archive,
         public MigrationReport $report,
         public RuleBook $rules,
+        public LegacyFiles $files,
     ) {}
 }
