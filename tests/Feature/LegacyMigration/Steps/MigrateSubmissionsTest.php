@@ -13,6 +13,8 @@ use App\Models\FormSubmission;
 use App\Models\Scheme;
 use App\Models\UserProfile;
 use App\Queries\Submission\FieldLabelSnapshot;
+use App\Queries\Submission\FirstSubmitAt;
+use App\Queries\Submission\SubmissionYear;
 use Carbon\CarbonImmutable;
 use Database\Seeders\ReferenceDataSeeder;
 use Illuminate\Support\Facades\DB;
@@ -249,4 +251,51 @@ it('keeps only whole rupiah as answers and reports the rest without changing the
         ->and(array_key_exists($fields['dana_pribadi'], $answers))->toBeFalse()
         ->and($details)->toBe(['total_dana bukan rupiah bulat', 'dana_pribadi bukan rupiah bulat'])
         ->and(FormSubmission::query()->where('legacy_id', 10)->exists())->toBeTrue();
+});
+
+it('[W7] writes one submit audit entry per sent submission at its v1 creation time', function () {
+    legacyInsert('submissions', [submRow(10), submRow(11, ['is_submitted' => 0])]);
+
+    $context = submRun();
+
+    $sent = FormSubmission::query()->where('legacy_id', 10)->firstOrFail();
+    $entry = FirstSubmitAt::entries()->sole();
+    $first = static fn (int $legacy): mixed => FormSubmission::query()->where('legacy_id', $legacy)->addSelect(['first' => FirstSubmitAt::subquery()])->value('first');
+    expect($entry->subject_id)->toBe($sent->id)
+        ->and($entry->causer_id)->toBe($this->profile->user_id)
+        ->and($entry->getExtraProperty('legacy_id'))->toBe(10)
+        ->and($first(10))->toBe('2024-02-01 11:00:00')
+        ->and($first(11))->toBeNull()
+        ->and(SubmissionYear::apply(FormSubmission::query(), 2024)->pluck('legacy_id')->all())->toBe([10])
+        ->and($context->report->toJson())->toContain('"activity_log"');
+});
+
+it('derives a missing creation time from updated_at, then the period opening, then the form anchor', function () {
+    legacyInsert('submission_periods', [[
+        'id' => 17, 'submission_category_id' => 1, 'period' => 'Tanpa Buka', 'open_time' => null,
+        'close_time' => '2024-03-01 00:00:00', 'last_progress_time' => '2024-06-30 17:00:00', 'created_at' => null, 'updated_at' => null,
+    ]]);
+    legacyInsert('submissions', [
+        submRow(10, ['created_at' => null]), submRow(11, ['created_at' => null, 'updated_at' => null]),
+        submRow(12, ['created_at' => null, 'updated_at' => null, 'submission_period_id' => 17]), submRow(13, ['created_at' => '2023-05-05 00:00:00']),
+    ]);
+
+    $context = submRun();
+
+    $times = FormSubmission::query()->orderBy('legacy_id')->get()->map(static fn (FormSubmission $s): array => [
+        $s->legacy_id, $s->created_at?->format('Y-m-d H:i:s'), $s->updated_at?->format('Y-m-d H:i:s'),
+    ])->all();
+    $details = array_map(static fn ($finding): string => "{$finding->sourceId} {$finding->detail}", $context->report->findingsOf(FindingCode::DerivedValue));
+    $audit = FirstSubmitAt::entries()->where('subject_id', FormSubmission::query()->where('legacy_id', 11)->value('id'))->value('created_at');
+    expect($times)->toBe([
+        [10, '2024-03-01 11:00:00', '2024-03-01 11:00:00'],
+        [11, '2024-01-05 08:00:00', '2024-01-05 08:00:00'],
+        [12, '2023-05-05 08:00:00', '2023-05-05 08:00:00'],
+        [13, '2023-05-05 08:00:00', '2024-03-01 11:00:00'],
+    ])->and($details)->toBe([
+        '10 created_at kosong, diturunkan dari updated_at',
+        '11 created_at kosong, diturunkan dari open_time periode',
+        '12 created_at kosong, diturunkan dari jangkar Form v1',
+    ])->and(CarbonImmutable::parse((string) $audit)->format('Y-m-d H:i:s'))->toBe('2024-01-05 08:00:00')
+        ->and(DB::table('form_field_responses')->whereNull('created_at')->count())->toBe(0);
 });

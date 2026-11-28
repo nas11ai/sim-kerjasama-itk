@@ -4,6 +4,7 @@ use App\LegacyMigration\SchemeLimits;
 use App\Models\FormSubmission;
 use App\Models\User;
 use App\Queries\Submission\ReadableSubmissionAnswers;
+use App\Queries\Submission\SubmissionYear;
 use Database\Seeders\ReferenceDataSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -146,4 +147,13 @@ it('counts rows for every MIG-3 step in the report', function () {
 
     expect(array_values(array_unique(array_column($counts, 'step'))))
         ->toContain('form-v1', 'periode', 'pengajuan', 'anggota', 'mahasiswa', 'mitra', 'rab', 'target-luaran');
+});
+
+it('[W149] counts each migrated submission in its v1 submit year', function () {
+    $this->artisan('legacy:migrate')->assertExitCode(0);
+
+    $year = static fn (int $year): array => SubmissionYear::apply(FormSubmission::query(), $year)->pluck('legacy_id')->all();
+    expect($year(2018))->toBe([11])
+        ->and($year(2024))->toBe([10])
+        ->and(SubmissionYear::years())->toBe([2024, 2018]);
 });

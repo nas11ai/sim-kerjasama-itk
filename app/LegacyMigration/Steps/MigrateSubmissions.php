@@ -16,12 +16,15 @@ use App\LegacyMigration\Step;
 use App\LegacyMigration\Submissions\SubmissionAnswers;
 use App\LegacyMigration\Submissions\SubmissionLookups;
 use App\LegacyMigration\Submissions\SubmissionRow;
+use App\LegacyMigration\Submissions\SubmissionTimes;
+use App\LegacyMigration\Submissions\SubmitAudit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Pengajuan v1 dalam keadaan akhirnya (ADR 0020 butir 4) pada Form v1 jenisnya. Isian masuk form_field_responses,
- * proposal disalin. BR-SM-01: duplikat aktif v1 tetap masuk; BR-FE-35: label terkirim = FormV1::labels. Status tanpa transitionTo() (keadaan akhir).
+ * proposal disalin, pengajuan terkirim mendapat entri audit submit (W7). BR-SM-01: duplikat aktif v1 tetap masuk; BR-FE-35: label
+ * terkirim = FormV1::labels. Status tanpa transitionTo() (keadaan akhir).
  */
 final class MigrateSubmissions implements Step
 {
@@ -41,20 +44,21 @@ final class MigrateSubmissions implements Step
     {
         $this->forms = [];
         $this->lookups = SubmissionLookups::load($context);
-        [$total, $written] = [0, 0];
+        [$total, $written, $audited] = [0, 0, 0];
         foreach ($context->source->table('submissions')->orderBy('id')->get()->chunk(ChunkedCopy::BATCH) as $chunk) {
             $originals = array_map(static fn (object $raw): LegacyRow => LegacyRow::of('submissions', $raw), $chunk->all());
             $plans = array_filter(array_map(fn (LegacyRow $original): ?array => $this->plan($context, $original), $originals));
-            $this->flush($context, array_values($plans));
+            $audited += $this->flush($context, array_values($plans));
             $context->archive->archive('submissions', $originals);
             $total += count($originals);
             $written += count($plans);
         }
         $context->report->count(new RowCount(self::NAME, 'submissions', $total, 'form_submissions', $written));
+        $context->report->count(new RowCount(self::NAME, 'submissions', $audited, 'activity_log', $audited));
     }
 
     /**
-     * @return array{legacy: int, row: array<string, int|string|bool|CarbonImmutable|null>, form: FormV1, answers: array<string, string>}|null
+     * @return array{legacy: int, row: array<string, int|string|bool|CarbonImmutable|null>, form: FormV1, answers: array<string, string>, times: SubmissionTimes, submitter: int|null}|null
      */
     private function plan(MigrationContext $context, LegacyRow $original): ?array
     {
@@ -68,9 +72,14 @@ final class MigrateSubmissions implements Step
         if ($form === null || $refs === null || $status === null) {
             return null;
         }
+        $times = $this->lookups->times($row);
+        if ($times->derivedFrom !== null) {
+            $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'submissions', $row->id(), "created_at kosong, diturunkan dari {$times->derivedFrom}"));
+        }
 
-        return ['legacy' => $row->id(), 'form' => $form, 'answers' => $this->answers($context, $row),
-            'row' => SubmissionRow::of($row, $form, $refs, $status)];
+        return ['legacy' => $row->id(), 'form' => $form, 'answers' => $this->answers($context, $row), 'times' => $times,
+            'submitter' => $status['is_submitted'] ? $refs['user'] : null,
+            'row' => [...SubmissionRow::of($row, $form, $refs, $status), 'created_at' => $times->created, 'updated_at' => $times->updated]];
     }
 
     /**
@@ -143,9 +152,10 @@ final class MigrateSubmissions implements Step
     }
 
     /**
-     * @param  list<array{legacy: int, row: array<string, int|string|bool|CarbonImmutable|null>, form: FormV1, answers: array<string, string>}>  $plans
+     * @param  list<array{legacy: int, row: array<string, int|string|bool|CarbonImmutable|null>, form: FormV1, answers: array<string, string>, times: SubmissionTimes, submitter: int|null}>  $plans
+     * @return int entri audit submit yang ditulis
      */
-    private function flush(MigrationContext $context, array $plans): void
+    private function flush(MigrationContext $context, array $plans): int
     {
         DB::table('form_submissions')->insert(array_column($plans, 'row'));
         $created = [];
@@ -155,14 +165,21 @@ final class MigrateSubmissions implements Step
         }
         $context->ids->recordMany('submissions', 'form_submissions', $created);
         $responses = [];
+        $audits = [];
         foreach ($plans as $plan) {
+            [$id, $times] = [$created[$plan['legacy']], $plan['times']];
             foreach ($plan['answers'] as $key => $value) {
-                $responses[] = ['form_submission_id' => $created[$plan['legacy']], 'form_field_id' => $plan['form']->fieldIds[$key], 'value' => $value,
-                    'created_at' => $plan['row']['created_at'], 'updated_at' => $plan['row']['updated_at']];
+                $responses[] = ['form_submission_id' => $id, 'form_field_id' => $plan['form']->fieldIds[$key], 'value' => $value, 'created_at' => $times->created, 'updated_at' => $times->updated];
+            }
+            if ($plan['submitter'] !== null) {
+                $audits[] = SubmitAudit::row($id, $plan['submitter'], $plan['legacy'], $times->created);
             }
         }
         foreach (array_chunk($responses, ChunkedCopy::BATCH) as $batch) {
             DB::table('form_field_responses')->insert($batch);
         }
+        $audits === [] || DB::table('activity_log')->insert($audits);
+
+        return count($audits);
     }
 }

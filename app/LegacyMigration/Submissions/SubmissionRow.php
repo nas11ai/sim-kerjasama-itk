@@ -4,10 +4,9 @@ namespace App\LegacyMigration\Submissions;
 
 use App\LegacyMigration\FormsV1\FormV1;
 use App\LegacyMigration\LegacyRow;
-use Carbon\CarbonImmutable;
 
 /**
- * Baris `form_submissions` dari satu pengajuan v1 dalam keadaan akhirnya.
+ * Baris `form_submissions` dari satu pengajuan v1 dalam keadaan akhirnya; created_at dan updated_at dari SubmissionTimes.
  */
 final class SubmissionRow
 {
@@ -19,7 +18,7 @@ final class SubmissionRow
     /**
      * @param  array{period: int, scheme: int, user: int}  $refs
      * @param  array{status: string, is_submitted: bool, derived: bool}  $status
-     * @return array<string, int|string|bool|CarbonImmutable|null>
+     * @return array<string, int|string|bool|null>
      */
     public static function of(LegacyRow $row, FormV1 $form, array $refs, array $status): array
     {
@@ -32,7 +31,6 @@ final class SubmissionRow
             'title' => trim($row->nullableString('judul_penelitian') ?? '') ?: null, 'legacy_id' => $row->id(),
             // BR-FE-35 — label terkirim hanya untuk pengajuan yang sudah dikirim.
             'submitted_field_labels' => $sent ? json_encode($form->labels, JSON_THROW_ON_ERROR) : null,
-            'created_at' => $row->utcDateTime('created_at'), 'updated_at' => $row->utcDateTime('updated_at'),
         ];
     }
 }

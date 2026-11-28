@@ -4,6 +4,7 @@ namespace App\LegacyMigration\Steps;
 
 use App\Enums\DeadlineType;
 use App\LegacyMigration\ArchivedRows;
+use App\LegacyMigration\FormsV1\FormV1Anchor;
 use App\LegacyMigration\FormsV1\FormWriter;
 use App\LegacyMigration\FormsV1\PhaseWriter;
 use App\LegacyMigration\FormsV1\SubmissionFormV1;
@@ -15,7 +16,6 @@ use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\RowCount;
 use App\LegacyMigration\RuleSkip;
 use App\LegacyMigration\Step;
-use Carbon\CarbonImmutable;
 
 /**
  * Membangkitkan struktur Form v1: satu Form pengajuan dan satu tahap terbit (versi 1) per jenis
@@ -39,7 +39,7 @@ final class MigrateFormsV1 implements Step
 
     public function run(MigrationContext $context): void
     {
-        $at = $this->anchor($context);
+        $at = FormV1Anchor::read($context);
         $usages = TypeUsage::read($context, self::NAME);
         $forms = new FormWriter;
         $output = $forms->form('Unggah Luaran (v1)', self::MONEV_FORM, [['type' => 'textarea', 'label' => 'Keterangan Luaran', 'required' => false]], $at);
@@ -81,17 +81,5 @@ final class MigrateFormsV1 implements Step
         $phase = (new PhaseWriter)->phase("Tahap {$name} (v1)", $steps, $at);
         $context->ids->record('submission_types', $plan->typeId, 'forms', $submission['form']);
         $context->ids->record('submission_types', $plan->typeId, 'form_phases', $phase['phase']);
-    }
-
-    /**
-     * BR-FE-11/12 — jangkar = pengajuan v1 tertua (kolom tersimpan UTC), supaya pengajuan itu melihat semua field dan
-     * Judul tetap wajib baginya. Tanpa pengajuan: waktu mulai langkah.
-     */
-    private function anchor(MigrationContext $context): CarbonImmutable
-    {
-        $oldest = $context->source->table('submissions')->whereNotNull('created_at')->where('created_at', '>', '1900-01-01')->min('created_at');
-        $parsed = is_string($oldest) ? LegacyRow::of('submissions', (object) ['id' => 0, 'created_at' => $oldest])->utcDateTime('created_at') : null;
-
-        return $parsed ?? CarbonImmutable::now();
     }
 }

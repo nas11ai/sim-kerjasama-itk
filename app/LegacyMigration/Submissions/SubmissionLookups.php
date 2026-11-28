@@ -3,13 +3,15 @@
 namespace App\LegacyMigration\Submissions;
 
 use App\LegacyMigration\ArchivedRows;
+use App\LegacyMigration\FormsV1\FormV1Anchor;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Kamus untuk langkah pengajuan, dibaca sekali per jalan: nama status, fokus riset dan kategori TKT v1,
- * pengajuan yang sudah dievaluasi, dan pemilik akun profil v2.
+ * pengajuan yang sudah dievaluasi, pemilik akun profil v2, dan sumber waktu turunan.
  */
 final class SubmissionLookups
 {
@@ -19,6 +21,7 @@ final class SubmissionLookups
      * @param  array<int, string>  $focuses
      * @param  array<int, string>  $levels
      * @param  array<int, int>  $users  id profil v2 => id user
+     * @param  array<int, CarbonImmutable|null>  $opens  id periode v1 => open_time
      */
     private function __construct(
         private readonly array $evaluated,
@@ -26,6 +29,8 @@ final class SubmissionLookups
         private readonly array $focuses,
         private readonly array $levels,
         private readonly array $users,
+        private readonly array $opens,
+        private readonly CarbonImmutable $anchor,
     ) {}
 
     public static function load(MigrationContext $context): self
@@ -34,6 +39,11 @@ final class SubmissionLookups
         foreach (DB::table('user_profiles')->get(['id', 'user_id']) as $raw) {
             $profile = LegacyRow::of('user_profiles', $raw);
             $users[$profile->id()] = $profile->int('user_id');
+        }
+        $opens = [];
+        foreach ($context->source->table('submission_periods')->get(['id', 'open_time']) as $raw) {
+            $period = LegacyRow::of('submission_periods', $raw);
+            $opens[$period->id()] = $period->localDateTime('open_time');
         }
         $levels = [];
         foreach ($context->source->table('level_of_technology_readinesses')->get(['id', 'nama', 'tingkat']) as $raw) {
@@ -47,6 +57,8 @@ final class SubmissionLookups
             self::names($context, 'research_focuses'),
             $levels,
             $users,
+            $opens,
+            FormV1Anchor::read($context),
         );
     }
 
@@ -72,6 +84,13 @@ final class SubmissionLookups
         $id = $submission->nullableInt('level_of_technology_readiness_id');
 
         return $id === null ? null : ($this->levels[$id] ?? null);
+    }
+
+    public function times(LegacyRow $submission): SubmissionTimes
+    {
+        $period = $submission->nullableInt('submission_period_id');
+
+        return SubmissionTimes::of($submission, $period === null ? null : ($this->opens[$period] ?? null), $this->anchor);
     }
 
     public function user(int $v2ProfileId): ?int
