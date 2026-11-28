@@ -61,7 +61,8 @@ final class MonevQuestions
             $this->report($question, FindingCode::DerivedValue, 'pertanyaan pilihan tanpa pilihan menjadi isian teks');
             $type = 'textarea';
         }
-        if ($type === 'textarea') {
+        if ($type === 'textarea' && $choices !== []) {
+            $this->report($question, FindingCode::InvalidValue, 'pertanyaan teks punya '.count($choices).' pilihan, pilihannya tidak dipindah');
             $choices = [];
         }
         $name = trim($question->string('pertanyaan'));

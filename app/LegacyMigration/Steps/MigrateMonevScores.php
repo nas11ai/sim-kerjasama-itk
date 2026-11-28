@@ -103,7 +103,8 @@ final class MigrateMonevScores implements Step
         $status = $this->statuses[$row->nullableInt('submission_monev_status_id') ?? 0] ?? '';
         $form = $this->forms->form($this->lookups->types[$row->int('submission_id')] ?? 0, $row->nullableInt('monev_id') ?? 0);
         $result = in_array($status, self::RESULTS, true) ? $status : null;
-        $byVersion = $form === null ? [] : $this->builder->group($answers, $row, $result);
+        // Tanpa Form untuk (jenis, monev) ini jawabannya menunjuk kuesioner lain: tetap dikelompokkan supaya dilaporkan.
+        $byVersion = $this->builder->group($answers, $row, $result);
         self::reportUnscored($context, $row, $form, $byVersion === [] && !in_array($status, ['', self::NOT_SCORED], true));
 
         return $byVersion;

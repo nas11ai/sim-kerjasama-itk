@@ -129,6 +129,16 @@ it('maps v1 question types to field types', function () {
         ->and(ids($context->report, FindingCode::InvalidValue))->toContain(5);
 });
 
+it('reports choices of a text question instead of dropping them silently', function () {
+    legacyInsert('choices', [['id' => 9, 'question_id' => 1, 'keterangan' => 'Pilihan lama']]);
+
+    $context = monevEvalRun();
+
+    $details = array_map(static fn ($finding): string => "{$finding->sourceTable}#{$finding->sourceId} {$finding->detail}", $context->report->findingsOf(FindingCode::InvalidValue));
+    expect($details)->toContain('questions#1 pertanyaan teks punya 1 pilihan, pilihannya tidak dipindah')
+        ->and($context->ids->find('choices', 9, 'review_form_field_options'))->toBeNull();
+});
+
 it('attaches every monev form to its cycle step and requires only the newest active one', function () {
     $context = monevEvalRun();
 

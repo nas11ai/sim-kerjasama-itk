@@ -225,6 +225,20 @@ it('reports answers filed under another type\'s questionnaire', function () {
         ->and(DB::table('review_form_field_responses')->where('value', 'Lain')->count())->toBe(0);
 });
 
+it('reports the answers of a row whose type has no questionnaire for its monev', function () {
+    legacyInsert('monevs', [['id' => 14, 'nama' => 'Monev 70 Lain', 'is_active' => 1]]);
+    legacyInsert('submission_monevs', [monevScoresRow(1, 10, 1, 1), monevScoresRow(5, 14, 2, 1)]);
+    legacyInsert('answers', [
+        ['id' => 1, 'question_id' => 2, 'submission_monev_id' => 1, 'jawaban' => 'Baik', 'created_at' => '2025-09-21 00:00:00'],
+        ['id' => 6, 'question_id' => 2, 'submission_monev_id' => 5, 'jawaban' => 'Lain', 'created_at' => '2025-09-21 00:00:00'],
+    ]);
+
+    $run = monevScoresRun();
+
+    expect(monevScoresIds($run->context->report, FindingCode::InvalidValue, 'answers'))->toBe([6])
+        ->and(monevScoresIds($run->context->report, FindingCode::InvalidValue, 'submission_monevs'))->toBe([5]);
+});
+
 it('archives its source tables once and counts rows', function () {
     legacyInsert('submission_monevs', [monevScoresRow(1, 10, 1, 1)]);
     legacyInsert('answers', [['id' => 1, 'question_id' => 2, 'submission_monev_id' => 1, 'jawaban' => 'Baik', 'created_at' => '2025-09-21 00:00:00']]);
