@@ -4,6 +4,7 @@ use App\LegacyMigration\Exceptions\InvalidRule;
 use App\LegacyMigration\Exceptions\InvalidStorageRoot;
 use App\LegacyMigration\Exceptions\UnknownStep;
 use App\LegacyMigration\IdMap;
+use Database\Seeders\OrganizationSeeder;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 
@@ -48,8 +49,10 @@ it('writes a failure entry and exits 1 for an invalid rules file', function () {
 
 it('succeeds on an empty target and writes the report', function () {
     Storage::fake('local');
+    $this->seed(OrganizationSeeder::class);
+    legacyFixture('faculties', 'study_programs');
 
-    $this->artisan('legacy:migrate')->assertExitCode(0);
+    $this->artisan('legacy:migrate', ['--until' => 'organisasi'])->assertExitCode(0);
 
     expect(Storage::disk('local')->files('legacy-migration'))->toHaveCount(2);
 });

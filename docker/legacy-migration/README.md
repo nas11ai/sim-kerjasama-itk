@@ -88,6 +88,63 @@ Opsi:
 Laporan selalu ditulis, juga saat gagal; kegagalan sebelum langkah pertama (berkas aturan, `--until` salah,
 target tidak kosong atau belum dimigrasi) tercatat sebagai `persiapan`. Kode keluar 1 berarti gagal.
 
+### Urutan siap target
+
+Target harus kosong dan siap sebelum `legacy:migrate`. Pakai `ReferenceDataSeeder`, **bukan** `db:seed` biasa
+(`DatabaseSeeder` memuat akun dummy):
+
+```bash
+R="docker compose -f docker/legacy-migration/compose.yml run --rm --user $(id -u):$(id -g) \
+  -e DB_PORT=5432 -e DB_DATABASE=simpas_migrasi -e APP_URL=http://localhost \
+  -v /path/lokal/storage-v1:/legacy-storage:ro -e LEGACY_STORAGE_PATH=/legacy-storage runner"
+$R php artisan migrate --force
+$R php artisan db:seed --class=ReferenceDataSeeder --force
+$R php artisan legacy:migrate
+```
+
+Langkah berjalan menurut urutan FK: `organisasi`, `komponen-rab`, `skema`, `pengguna`, `profil`, `reviewer`.
+Langkah menulis lewat `DB::table()` tanpa Action, event, atau notifikasi (ADR 0020), jadi tidak ada email terkirim.
+Password lama tetap berlaku karena hash bcrypt v1 disalin apa adanya; pengguna masuk lewat form login v2.
+
+**Berkas isian pemilik.** `database/legacy/schemes.php` memuat batas dana, anggota (0 = tidak dibatasi), dan durasi
+untuk tiap skema AKTIF v1; entri yang masih `null` menghentikan langkah `skema` dengan daftar id.
+`database/legacy/rules.php` memuat keputusan per baris (`skip`/`fix`), dipakai antara lain untuk 3 NIDN ganda
+(langkah `profil` berhenti dengan daftar id bila belum diputuskan). Kedua berkas hanya berisi id, tanpa data pribadi.
+
+**Keputusan builder (pemilik boleh membalik):**
+
+1. Peran: Super Admin ke `admin`; Admin ke `operator` (ditambah `researcher` bila profilnya pernah jadi pengusul atau
+   anggota); peran v1 lain ke `researcher`. Nama peran dibaca dari tabel `roles` v1.
+2. Pendaftar belum verifikasi (status v1 NULL): aktif, `email_verified_at` kosong, `researcher`, profil `pending`;
+   mereka menyelesaikan verifikasi email di v2 (`unverified_registration`).
+3. Akun Aktif ke `is_active = true`, Diblokir ke `false`; `email_verified_at` kosong diisi waktu mulai langkah.
+4. Nama user dari `user_profiles.nama`; tanpa profil dipakai bagian lokal email (`derived_value`) dan profil minimal dibuat
+   (`user_without_profile`).
+5. Reviewer semuanya `internal`; satu reviewer per orang, masa tugas dari tahun terkecil sampai tahun Aktif terbesar
+   (turunan dilaporkan `derived_value`); semua id baris v1 orang itu dipetakan ke satu reviewer v2.
+6. Skema berkode `V1-<id>`; skema nonaktif tanpa baris di `schemes.php` memakai nilai turunan pengajuan v1 (`derived_value`).
+7. TKT yang diizinkan skema = gabungan rentang v1 ("4-6" menjadi 4, 5, 6; "-" berarti tidak ada).
+8. Arsip `users` membuang `password`, `remember_token`, `last_session_id`, `session_expires_at`.
+9. Fokus riset dan jenis luaran dimigrasikan di MIG-3 bersama pengajuan.
+
+**Membaca kode temuan.** Tiap bagian laporan `migrate-*.md` memakai nama kodenya; yang baru di MIG-2:
+`user_without_profile` (profil minimal dibuat), `unverified_registration` (belum verifikasi email, perilaku
+normal), `created_reference` (prodi tanpa padanan dibuat di bawah jurusannya), `derived_value` (nilai diturunkan,
+bukan dari v1 langsung), `missing_file` dan `rejected_file` (foto profil tidak ada di salinan storage atau ditolak
+aturan ekstensi dan ukuran). Tabel "Hitungan sumber dan target" membandingkan baris v1 dan baris v2 per langkah;
+selisih yang wajar dijelaskan temuan (mis. `reviewers` 318 baris v1 menjadi 190 orang).
+
+**Latihan 2026-11-28 pada dump asli** (target `simpas_migrasi` di PostgreSQL kosong, storage v1 berupa direktori
+kosong): kode keluar 0, durasi 3 detik. Hitungan sumber ke target: `faculties` 7 ke 7, `study_programs` 26 ke 26,
+`budget_plan_components` 18 ke 18, `schemes` 57 ke 57, `scheme_level_of_technology_readinesses` 69 ke
+`scheme_allowed_trls` 177, `users` 592 ke 592, `user_profiles` 446 ke 446 (146 profil minimal tambahan), `reviewers`
+318 baris ke 190 reviewer. Temuan: `user_without_profile` 146, `missing_file` 199 (semua foto, karena storage kosong),
+`created_reference` 1, `derived_value` 296 (36 skema nonaktif, 146 nama dari email, 114 reviewer),
+`unverified_registration` 32. **Batas skema aktif dan pilihan NIDN pada latihan itu hanya nilai sementara** (semua
+skema aktif dana 1, anggota tak dibatasi, durasi 12; NIDN id yang lebih besar dari tiap pasangan dikosongkan); nilai
+itu tidak di-commit. `rejected_file` belum teramati karena storage v1 belum disalin. Cek login dengan akun nyata
+belum dilakukan.
+
 ## File v1
 
 Unggahan v1 (mis. foto profil) hidup di storage v1, bukan di database. Migrasi menyalinnya dari salinan
