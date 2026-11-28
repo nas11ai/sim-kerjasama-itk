@@ -111,7 +111,9 @@ dilayani aplikasi produksi, jalankan runner dari checkout produksi (storage-nya 
 folder `legacy/` itu ke storage aplikasi produksi bersama manifest `legacy_files` yang sudah ada di database.
 
 Langkah berjalan menurut urutan FK: `organisasi`, `komponen-rab`, `skema`, `pengguna`, `profil`, `reviewer` (MIG-2),
-lalu `form-v1`, `periode`, `pengajuan`, `anggota`, `mahasiswa`, `mitra`, `rab`, `target-luaran` (MIG-3).
+lalu `form-v1`, `periode`, `pengajuan`, `anggota`, `mahasiswa`, `mitra`, `rab`, `target-luaran` (MIG-3), lalu
+`evaluasi-proposal-v1`, `evaluasi-monev-v1`, `review`, `revisi`, `putaran`, `laporan-monev`, `penilaian-monev`,
+`tindak-lanjut` (MIG-4).
 Langkah menulis lewat `DB::table()` tanpa Action, event, atau notifikasi (ADR 0020), jadi tidak ada email terkirim.
 Password lama tetap berlaku karena hash bcrypt v1 disalin apa adanya; pengguna masuk lewat form login v2.
 
@@ -226,6 +228,68 @@ mahasiswa, prodi, mitra, atau periode yang dipotong, dan tidak ada NIM yang terl
 bug: item RAB 238 karakter melebihi kolom v2 (191) dan menggagalkan langkah `rab`; kini semua kolom teks bebas MIG-3
 dipotong dan dilaporkan, baris utuhnya tetap di `legacy_records`. Tanggal periode, batas skema, dan pilihan NIDN pada
 latihan itu hanya nilai sementara yang tidak di-commit.
+
+## MIG-4: review dan monev
+
+Delapan langkah sesudah MIG-3, semuanya lewat `DB::table()` (ADR 0020). Rencana:
+[`2026-11-28-mig4-review-monev.md`](../../docs/plans/2026-11-28-mig4-review-monev.md).
+
+| Langkah | Isi |
+| --- | --- |
+| `evaluasi-proposal-v1` | Rubrik v1 (komponen, indikator, skala) menjadi satu Form Evaluasi berversi yang terbit per jenis, ditautkan wajib ke langkah Pengajuan Form v1. |
+| `evaluasi-monev-v1` | Kuesioner v1 menjadi Form Evaluasi per (jenis, monev), satu versi per kuesioner, ditautkan ke langkah siklusnya. |
+| `review` | Kursi reviewer (`submission_reviewers`), lembar terkirim per versi yang dinilai, jawaban, dan pakuan versi per kohort. |
+| `revisi` | Catatan revisi reviewer menjadi `review_summaries` berlampiran; perbaikan pengusul menjadi balasan di ulirnya beserta entri audit kirim ulang. |
+| `putaran` | Putaran review dari keadaan v2 yang sudah ditulis (tidak membaca v1). |
+| `laporan-monev` | Laporan monev anak per (pengajuan, siklus) dengan file tambahan v1 sebagai isian dan entri audit kirim. |
+| `penilaian-monev` | Kursi reviewer monev, lembar kuesioner, dan Hasil Monev v1. |
+| `tindak-lanjut` | Temuan `operator_follow_up`: pengajuan v1 yang masih menunggu keputusan dan kursi reviewer yang juga pengusul atau anggota (BR-REV-02). Hanya membaca v2. |
+
+**Keputusan builder MIG-4 (pemilik boleh membalik, tugas P11):**
+
+1. **Putaran untuk review berjalan ditulis**, mengikuti backfill rilis P1. Ini menyimpang dari desain §5 butir 9 (operator
+   membuka putaran manual): v2 tidak punya aksi operator untuk itu, dan pengajuan tanpa putaran tidak pernah siap diputuskan.
+   Menunggu Persetujuan mendapat satu putaran penilaian berjalan; Telah Direvisi mendapat putaran pemeriksaan berjalan untuk
+   pemegang catatan terbuka (tanpa catatan terbuka putaran itu langsung siap). Pengajuannya tetap masuk daftar tindak lanjut.
+2. Form Evaluasi proposal: satu per jenis yang punya komponen, `"Evaluasi Proposal {jenis} (v1)"`; versi 1 = komponen Tidak
+   Aktif, versi berikutnya = komponen Aktif. Satu field radio per indikator, deskripsi `"{komponen}: {indikator}"`. Wajib bila
+   komponen dan indikatornya Aktif dan versinya satu skema; komponen per skema (BIMA) berakhiran nama skema dan tidak wajib.
+3. Opsi skala `"{nama_skala} ({nilai_skala}): {definisi}"`; nilai = `nilai_skala` bila semua nilai di indikator berbeda, selain
+   itu kosong. Skala Tidak Aktif atau terhapus menjadi opsi terhapus lunak. Label yang kembar sesudah dipotong berakhiran `(v1 #id)`.
+4. Form Evaluasi monev per (jenis, monev v1), `"Evaluasi {monev} {jenis} (v1)"`, versi = kuesioner urut (`version`, id). Aktif
+   mengikuti `monevs.is_active`; di tiap langkah hanya Form monev aktif ber-id terbesar yang wajib.
+5. Setiap versi Form monev diakhiri field radio `"Hasil Monev (v1)"` (Lolos, Tidak Lolos), tidak wajib.
+6. Satu kursi aktif per (pengajuan, reviewer v2); dari baris ganda menang yang skornya paling baru, lalu id terkecil (skor kursi
+   yang kalah hanya di arsip). `completed` bila ada lembar, `not_required` tanpa lembar di pengajuan yang sudah diputus, selain
+   itu `pending`. Penugasan Form hanya untuk kursi berlembar.
+7. Satu lembar terkirim per versi yang dijawab; lembar versi lama mendapat `superseded_at` (BR-REV-19). Kohort dipaku ke versi
+   bernomor terbesar yang punya lembar, sejak lembar pertama (BR-REV-18).
+8. Hanya catatan terkirim yang dipindah; `open` bila pengajuan Perlu Revisi atau Dikirim Ulang, selain itu `resolved`; catatan
+   tanpa teks memakai `"Catatan revisi dari SIMPAS v1 tanpa teks."`.
+9. Perbaikan: balasan pengusul `"Perbaikan proposal diunggah di SIMPAS v1."` dengan file perbaikan sebagai lampiran, ditambah
+   entri audit `Pengajuan dikirim ulang setelah revisi`. Perbaikan yang menunjuk catatan kosong dipasang ke catatan terbaru.
+10. Pengajuan diputus atau Perlu Revisi: putaran 1 penilaian selesai (`needs_revision` bila ada catatan); pengajuan diputus
+    bercatatan mendapat putaran 2 pemeriksaan selesai `ready`. Semua peserta Selesai.
+11. Laporan monev anak per (pengajuan, siklus) yang punya baris monev atau file; terkirim bila punya isian, bertanggal file
+    terakhir yang dipakai. File ganda per field: terbaru menang. Monev pada pengajuan yang belum disetujui tidak dipindah.
+12. Form monev tanpa field boleh dikirim apa adanya.
+13. Konflik kepentingan v1 dipindah apa adanya dan masuk daftar tindak lanjut; keputusan v1 tidak dibuka ulang.
+
+**Jawaban monev.** Checkbox v1 (dipisah `;`, kadang di beberapa baris) disimpan sebagai larik JSON label opsi, sehingga pilihan
+yang memuat koma tetap satu pilihan. Radio disimpan sebagai label opsi yang teksnya sama; yang tidak cocok disimpan apa adanya
+(`invalid_value`). Jawaban di kuesioner jenis atau monev lain dan pilihan pada pertanyaan Text dilaporkan `invalid_value`.
+
+**Latihan MIG-4 2026-11-29 pada dump asli** (target `simpas_migrasi` kosong, storage v1 berupa direktori kosong; batas skema,
+tanggal periode, dan tiga aturan NIDN hanya nilai sementara yang tidak di-commit): kode keluar 0, durasi seluruh migrasi 52 detik.
+Hitungan MIG-4: indikator 165 ke 165 field dan skala 446 ke 446 opsi; kuesioner 39 ke 39 versi, pertanyaan 1.178 ke 1.178
+field, pilihan 7.893 ke 7.782 opsi (111 pilihan pada pertanyaan Text dilaporkan); kursi `reviewer_submission_revisions` 4.833 ke
+4.792 (41 baris ganda digabung), skor 57.757 ke 57.589 jawaban (168 indikator dinilai ulang); catatan 4.814 ke 3.600 (1.145
+baris kosong, 69 draf), perbaikan 722 ke 717 balasan (5 tanpa catatan atau pengusul yang dipindah); 1.961 pengajuan berkursi ke
+3.823 putaran (2 draf berkursi dilaporkan); 1.738 pengajuan bersiklus ke 3.127 laporan monev, file 13.261 ke 10 isian (semua
+file lain `missing_file` karena storage kosong, tugas P4); baris monev 2.904 ke 2.902 kursi (2 pada pengajuan yang belum
+disetujui), jawaban 48.112 ke 45.067 jawaban lembar (termasuk Hasil Monev; 110 jawaban bertumpuk, 34 dilaporkan). Tindak lanjut
+operator 96: 78 pengajuan menunggu keputusan, 12 kursi proposal dan 6 kursi monev yang reviewernya anggota. Catatan terkirim
+(berstatus "Revisi ke-N" dan dikirim) berjumlah 3.600; fakta rencana menyebut 2.958.
 
 ## File v1
 
