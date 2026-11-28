@@ -107,6 +107,10 @@ final class MigrateSubmissions implements Step
      */
     private function answers(MigrationContext $context, LegacyRow $row): array
     {
+        foreach (SubmissionAnswers::invalidMoney($row) as $column) {
+            $context->report->add(new Finding(self::NAME, FindingCode::InvalidValue, 'submissions', $row->id(), "{$column} bukan rupiah bulat"));
+        }
+
         return SubmissionAnswers::of(
             $row,
             $this->lookups->focus($row),

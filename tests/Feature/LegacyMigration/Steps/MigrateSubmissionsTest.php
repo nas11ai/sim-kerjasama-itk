@@ -235,3 +235,18 @@ it('archives its source tables once and counts rows', function () {
     expect([$count('submissions'), $count('submission_statuses'), $count('research_focuses')])->toBe([2, 4, 1])
         ->and($row)->toContain('"pengajuan"')->toContain('"form_submissions"');
 });
+
+it('keeps only whole rupiah as answers and reports the rest without changing the submission', function () {
+    legacyInsert('submissions', [submRow(10, ['total_dana' => '15000000.50', 'dana_pribadi' => 'abc', 'dana_lain' => '2500000.00'])]);
+
+    $context = submRun();
+
+    $fields = FormV1Structure::forType(1)->fieldIds;
+    $answers = DB::table('form_field_responses')->pluck('value', 'form_field_id')->all();
+    $details = array_map(static fn ($finding): string => $finding->detail, $context->report->findingsOf(FindingCode::InvalidValue));
+    expect($answers[$fields['dana_lain']])->toBe('2500000')
+        ->and(array_key_exists($fields['total_dana'], $answers))->toBeFalse()
+        ->and(array_key_exists($fields['dana_pribadi'], $answers))->toBeFalse()
+        ->and($details)->toBe(['total_dana bukan rupiah bulat', 'dana_pribadi bukan rupiah bulat'])
+        ->and(FormSubmission::query()->where('legacy_id', 10)->exists())->toBeTrue();
+});

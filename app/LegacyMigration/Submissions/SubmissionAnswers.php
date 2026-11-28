@@ -3,6 +3,8 @@
 namespace App\LegacyMigration\Submissions;
 
 use App\LegacyMigration\LegacyRow;
+use App\LegacyMigration\Rupiah;
+use InvalidArgumentException;
 
 /**
  * Isian Form pengajuan v1 dari satu baris `submissions`. Skema tidak pernah menjadi isian (kolom, BR-SCH-09).
@@ -28,7 +30,7 @@ final class SubmissionAnswers
             $values[$key] = $submission->nullableString($column);
         }
         foreach (self::MONEY as $key => $column) {
-            $values[$key] = self::money($submission->nullableString($column));
+            $values[$key] = self::rupiah($submission->nullableString($column));
         }
 
         $answers = [];
@@ -53,12 +55,30 @@ final class SubmissionAnswers
         return $level === '' || $level === '-' ? trim($name) : trim($name)." (TKT {$level})";
     }
 
-    private static function money(?string $value): ?string
+    /**
+     * Kolom dana yang terisi tetapi bukan rupiah bulat: tidak menjadi isian, dilaporkan pemanggil.
+     *
+     * @return list<string>
+     */
+    public static function invalidMoney(LegacyRow $submission): array
     {
-        if ($value === null || !is_numeric(trim($value))) {
+        return array_values(array_filter(self::MONEY, static function (string $column) use ($submission): bool {
+            $text = trim($submission->nullableString($column) ?? '');
+
+            return $text !== '' && self::rupiah($text) === null;
+        }));
+    }
+
+    private static function rupiah(?string $value): ?string
+    {
+        $text = trim($value ?? '');
+        if ($text === '') {
             return null;
         }
-
-        return number_format(round((float) $value), 0, '', '');
+        try {
+            return (string) Rupiah::parse($text);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
     }
 }

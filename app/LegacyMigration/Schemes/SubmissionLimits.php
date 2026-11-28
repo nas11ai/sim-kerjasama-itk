@@ -5,6 +5,8 @@ namespace App\LegacyMigration\Schemes;
 use App\LegacyMigration\Exceptions\InvalidLegacyValue;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
+use App\LegacyMigration\Rupiah;
+use InvalidArgumentException;
 
 /**
  * Batas terbesar per skema v1, dibaca dari pengajuannya (Keputusan builder 6). Maksimum
@@ -43,7 +45,7 @@ final class SubmissionLimits
     }
 
     /**
-     * total_dana v1 bisa '15000000.00'. Pecahan bukan nol ditolak: rupiah v2 bilangan bulat.
+     * total_dana v1 bisa '15000000.00' (lihat Rupiah).
      */
     private static function rupiah(LegacyRow $row): int
     {
@@ -51,13 +53,11 @@ final class SubmissionLimits
         if ($text === null || $text === '') {
             return 0;
         }
-        if (preg_match('/\A0*(\d+)(?:\.0+)?\z/', $text, $match) !== 1) {
-            throw InvalidLegacyValue::in($row->table(), $row->id(), 'total_dana', 'bukan rupiah bulat');
-        }
-        if ((string) (int) $match[1] !== $match[1]) {
-            throw InvalidLegacyValue::in($row->table(), $row->id(), 'total_dana', 'di luar jangkauan bilangan bulat');
-        }
 
-        return (int) $match[1];
+        try {
+            return Rupiah::parse($text);
+        } catch (InvalidArgumentException $e) {
+            throw InvalidLegacyValue::in($row->table(), $row->id(), 'total_dana', $e->getMessage());
+        }
     }
 }
