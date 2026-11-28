@@ -32,6 +32,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Hanya bisa sebelum legacy:migrate: duplikat aktif v1 melanggar index lama.
         DB::statement('DROP INDEX IF EXISTS one_active_submission_per_period_scheme');
         DB::statement("
             CREATE UNIQUE INDEX one_active_submission_per_period_scheme
