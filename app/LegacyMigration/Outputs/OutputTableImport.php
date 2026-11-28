@@ -11,10 +11,10 @@ use App\LegacyMigration\Report\RowCount;
 use App\LegacyMigration\RuleSkip;
 use App\LegacyMigration\Steps\MigrateResearchOutputs;
 use App\LegacyMigration\Submissions\MigratedSubmissions;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Memindahkan satu tabel luaran v1: baca per kelompok, arsipkan sekali, tulis luaran dan filenya, lalu hitung baris.
+ * File berasal dari kolom tabel itu sendiri atau dari tabel anak (HasChildFiles).
  */
 final class OutputTableImport
 {
@@ -23,6 +23,12 @@ final class OutputTableImport
     private int $files = 0;
 
     private int $attached = 0;
+
+    /** @var array<int, list<LegacyRow>> id luaran v1 => file anaknya */
+    private array $children = [];
+
+    /** @var array<int, true> id luaran v1 yang sudah ditulis */
+    private array $migrated = [];
 
     private readonly OutputFiles $outputFiles;
 
@@ -38,6 +44,8 @@ final class OutputTableImport
     public function run(): void
     {
         $table = $this->mapper->table();
+        $mapper = $this->mapper;
+        $mapper instanceof HasChildFiles && $this->children = ChildFiles::load($this->context, $mapper->fileTable(), $mapper->fileParentColumn());
         $total = 0;
         foreach ($this->context->source->table($table)->orderBy('id')->get()->chunk(ChunkedCopy::BATCH) as $chunk) {
             $originals = array_values(array_map(static fn (object $raw): LegacyRow => LegacyRow::of($table, $raw), $chunk->all()));
@@ -45,9 +53,10 @@ final class OutputTableImport
             $this->context->archive->archive($table, $originals);
             $total += count($originals);
         }
+        $this->orphanFiles();
         $this->context->report->count(new RowCount(MigrateResearchOutputs::NAME, $table, $total, 'research_outputs', $this->written));
-        $column = $this->mapper->fileColumn();
-        $column === null || $this->context->report->count(new RowCount(MigrateResearchOutputs::NAME, "{$table}.{$column}", $this->files, 'research_output_files', $this->attached));
+        $source = $this->fileSource();
+        $source === null || $this->context->report->count(new RowCount(MigrateResearchOutputs::NAME, $source, $this->files, 'research_output_files', $this->attached));
     }
 
     /**
@@ -60,10 +69,10 @@ final class OutputTableImport
             $pair = $this->resolve($original);
             $pair === null || $resolved[] = $pair;
         }
-        $owners = DB::table('form_submissions')->whereIn('id', array_column($resolved, 1))->pluck('submitted_by', 'id');
+        $owners = SubmissionOwner::load(array_column($resolved, 1));
         foreach ($resolved as [$row, $submission]) {
             $owner = $owners[$submission] ?? null;
-            $this->import($row, $submission, is_int($owner) ? $owner : null);
+            $owner === null ? $this->orphan($row, 'pengajuan tanpa pengusul, baris dilewati') : $this->import($row, $owner);
         }
     }
 
@@ -86,21 +95,72 @@ final class OutputTableImport
         return [$row, $submission];
     }
 
-    private function import(LegacyRow $row, int $submission, ?int $owner): void
+    private function import(LegacyRow $row, SubmissionOwner $owner): void
     {
-        if ($owner === null) {
-            $this->orphan($row, 'pengajuan tanpa pengusul, baris dilewati');
-
-            return;
-        }
-        $outputId = $this->writer->insert($row, $this->mapper->map($row), $submission, $owner);
+        $files = $this->filesOf($row);
+        $outputId = $this->writer->insert($row, $this->dated($row, $this->mapper->map($row), $files), $owner);
         $this->written++;
-        $column = $this->mapper->fileColumn();
-        if ($column === null || ($row->nullableString($column) ?? '') === '') {
-            return;
+        $this->migrated[$row->id()] = true;
+        $this->files += count($files);
+        $column = $this->mapper->fileColumn() ?? ChildFiles::COLUMN;
+        foreach ($files as $index => $file) {
+            $this->outputFiles->attach($file, $column, $outputId, $index + 1) && $this->attached++;
         }
-        $this->files++;
-        $this->outputFiles->attach($row, $column, $outputId, 1) && $this->attached++;
+    }
+
+    /**
+     * @return list<LegacyRow> baris yang memuat path file luaran ini, urut id
+     */
+    private function filesOf(LegacyRow $row): array
+    {
+        if ($this->mapper instanceof HasChildFiles) {
+            return $this->children[$row->id()] ?? [];
+        }
+        $column = $this->mapper->fileColumn();
+
+        return $column === null || ($row->nullableString($column) ?? '') === '' ? [] : [$row];
+    }
+
+    /**
+     * Luaran tanpa created_at v1 diberi waktu file anak tertuanya.
+     *
+     * @param  list<LegacyRow>  $files
+     */
+    private function dated(LegacyRow $row, MappedOutput $out, array $files): MappedOutput
+    {
+        if (!$this->mapper instanceof HasChildFiles || $row->utcDateTime('created_at') !== null) {
+            return $out;
+        }
+        $times = array_filter(array_map(static fn (LegacyRow $file) => $file->utcDateTime('created_at'), $files));
+
+        return $times === [] ? $out : $out->withCreatedAt(min($times));
+    }
+
+    /**
+     * File anak yang luaran induknya tidak dipindah: dicatat, tidak disalin.
+     */
+    private function orphanFiles(): void
+    {
+        foreach ($this->children as $parent => $files) {
+            if (isset($this->migrated[$parent])) {
+                continue;
+            }
+            foreach ($files as $file) {
+                $this->files++;
+                $this->orphan($file, 'luaran induk tidak dimigrasikan, file dilewati');
+            }
+        }
+    }
+
+    /**
+     * Sumber hitungan file (Ruling R1): kolom file tabel itu sendiri, atau tabel anaknya; null bila tidak ada file.
+     */
+    private function fileSource(): ?string
+    {
+        $mapper = $this->mapper;
+        $column = $mapper->fileColumn();
+
+        return $mapper instanceof HasChildFiles ? $mapper->fileTable() : ($column === null ? null : "{$mapper->table()}.{$column}");
     }
 
     private function orphan(LegacyRow $row, string $detail): void

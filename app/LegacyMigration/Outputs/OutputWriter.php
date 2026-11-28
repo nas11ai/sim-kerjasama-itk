@@ -2,6 +2,7 @@
 
 namespace App\LegacyMigration\Outputs;
 
+use App\LegacyMigration\Exceptions\MissingSubmissionTime;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\Finding;
@@ -18,14 +19,14 @@ final class OutputWriter
 {
     public function __construct(private readonly MigrationContext $context) {}
 
-    public function insert(LegacyRow $row, MappedOutput $out, int $submissionId, int $createdBy): int
+    public function insert(LegacyRow $row, MappedOutput $out, SubmissionOwner $owner): int
     {
-        $created = $row->utcDateTime('created_at') ?? $out->createdAt ?? $this->fromSubmission($row, $submissionId);
+        $created = $this->createdAt($row, $out, $owner);
         $id = DB::table('research_outputs')->insertGetId([
-            'form_submission_id' => $submissionId,
+            'form_submission_id' => $owner->submissionId,
             'output_type' => $out->outputType,
             'metadata' => json_encode($out->metadata, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-            'created_by' => $createdBy,
+            'created_by' => $owner->createdBy,
             'created_at' => $created,
             'updated_at' => $row->utcDateTime('updated_at') ?? $created,
         ]);
@@ -36,12 +37,23 @@ final class OutputWriter
         return $id;
     }
 
-    private function fromSubmission(LegacyRow $row, int $submissionId): CarbonImmutable
+    /**
+     * Waktu v1 sendiri, lalu file anak tertua, lalu waktu ubah pengajuan v2; tanpa ketiganya tidak ada yang ditebak.
+     */
+    private function createdAt(LegacyRow $row, MappedOutput $out, SubmissionOwner $owner): CarbonImmutable
     {
-        $updated = DB::table('form_submissions')->where('id', $submissionId)->value('updated_at');
+        $own = $row->utcDateTime('created_at');
+        if ($own !== null) {
+            return $own;
+        }
+        if ($out->createdAt !== null) {
+            $this->report($row, FindingCode::DerivedValue, ['created_at'], 'diambil dari file tertua');
+
+            return $out->createdAt;
+        }
         $this->report($row, FindingCode::DerivedValue, ['created_at'], 'diambil dari pengajuan');
 
-        return CarbonImmutable::parse(is_string($updated) ? $updated : 'now');
+        return $owner->updatedAt ?? throw MissingSubmissionTime::for($row->table(), $row->id());
     }
 
     /**
