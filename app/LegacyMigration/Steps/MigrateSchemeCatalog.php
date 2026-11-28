@@ -5,6 +5,7 @@ namespace App\LegacyMigration\Steps;
 use App\LegacyMigration\Exceptions\MissingSchemeLimits;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
+use App\LegacyMigration\NameMatchedReferences;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\RowCount;
@@ -46,31 +47,17 @@ final class MigrateSchemeCatalog implements Step
      */
     private function migrateTypes(MigrationContext $context, string $table): void
     {
-        $archived = [];
-        $created = 0;
-
-        foreach ($context->source->table($table)->orderBy('id')->get() as $raw) {
-            $v1Row = LegacyRow::of($table, $raw);
-            $archived[] = $v1Row;
-            if (RuleSkip::applies($context, self::NAME, $v1Row)) {
-                continue;
-            }
-
-            $row = $context->rules->apply($v1Row);
-            $name = trim($row->string('nama'));
-            $targetId = $this->findByName($table, $name) ?? DB::table($table)->insertGetId([
+        (new NameMatchedReferences($context, self::NAME))->map(
+            $table,
+            $table,
+            fn (string $name): ?int => $this->findByName($table, $name),
+            static fn (string $name, LegacyRow $row): int => DB::table($table)->insertGetId([
                 'name' => $name,
                 'is_active' => true,
                 'created_at' => $row->utcDateTime('created_at'),
                 'updated_at' => $row->utcDateTime('updated_at'),
-            ]);
-
-            $context->ids->record($table, $row->id(), $table, $targetId);
-            $created++;
-        }
-
-        $context->archive->archive($table, $archived);
-        $context->report->count(new RowCount(self::NAME, $table, count($archived), $table, $created));
+            ]),
+        );
     }
 
     private function migrateSchemes(MigrationContext $context): void

@@ -4,8 +4,7 @@ namespace App\LegacyMigration\Steps;
 
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
-use App\LegacyMigration\Report\RowCount;
-use App\LegacyMigration\RuleSkip;
+use App\LegacyMigration\NameMatchedReferences;
 use App\LegacyMigration\Step;
 use Illuminate\Support\Facades\DB;
 
@@ -28,33 +27,17 @@ final class MigrateBudgetComponents implements Step
 
     public function run(MigrationContext $context): void
     {
-        $sourceRows = [];
-        $mapped = 0;
-
-        foreach ($context->source->table(self::SOURCE)->orderBy('id')->get() as $raw) {
-            $original = LegacyRow::of(self::SOURCE, $raw);
-            $sourceRows[] = $original;
-
-            if (RuleSkip::applies($context, self::NAME, $original)) {
-                continue;
-            }
-
-            $row = $context->rules->apply($original);
-            $name = trim($row->string('nama'));
-
-            $componentId = $this->findByName($name) ?? DB::table(self::TARGET)->insertGetId([
+        (new NameMatchedReferences($context, self::NAME))->map(
+            self::SOURCE,
+            self::TARGET,
+            fn (string $name): ?int => $this->findByName($name),
+            static fn (string $name, LegacyRow $row): int => DB::table(self::TARGET)->insertGetId([
                 'name' => $name,
                 'is_active' => $row->bool('is_active'),
                 'created_at' => $row->utcDateTime('created_at'),
                 'updated_at' => $row->utcDateTime('updated_at'),
-            ]);
-
-            $context->ids->record(self::SOURCE, $row->id(), self::TARGET, $componentId);
-            $mapped++;
-        }
-
-        $context->archive->archive(self::SOURCE, $sourceRows);
-        $context->report->count(new RowCount(self::NAME, self::SOURCE, count($sourceRows), self::TARGET, $mapped));
+            ]),
+        );
     }
 
     private function findByName(string $name): ?int

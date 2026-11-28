@@ -5,10 +5,9 @@ namespace App\LegacyMigration\Steps;
 use App\LegacyMigration\Exceptions\MissingReferenceData;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
+use App\LegacyMigration\NameMatchedReferences;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
-use App\LegacyMigration\Report\RowCount;
-use App\LegacyMigration\RuleSkip;
 use App\LegacyMigration\Step;
 use Illuminate\Support\Facades\DB;
 
@@ -49,30 +48,13 @@ final class MigrateOrganizations implements Step
     private function migrate(MigrationContext $context, string $table, int $institutionId, callable $parentFor): void
     {
         $type = $table === 'faculties' ? 'department' : 'study_program';
-        $sourceRows = [];
-        $mapped = 0;
 
-        foreach ($context->source->table($table)->orderBy('id')->get() as $raw) {
-            $original = LegacyRow::of($table, $raw);
-            $sourceRows[] = $original;
-
-            if (RuleSkip::applies($context, self::NAME, $original)) {
-                continue;
-            }
-
-            $row = $context->rules->apply($original);
-            $name = trim($row->string('nama'));
-
-            $organizationId = $name === self::INSTITUTION_NAME
-                ? $institutionId
-                : $this->findByName($type, $name) ?? $this->create($context, $row, $parentFor($row));
-
-            $context->ids->record($table, $row->id(), self::TABLE, $organizationId);
-            $mapped++;
-        }
-
-        $context->archive->archive($table, $sourceRows);
-        $context->report->count(new RowCount(self::NAME, $table, count($sourceRows), self::TABLE, $mapped));
+        (new NameMatchedReferences($context, self::NAME))->map(
+            $table,
+            self::TABLE,
+            fn (string $name): ?int => $name === self::INSTITUTION_NAME ? $institutionId : $this->findByName($type, $name),
+            fn (string $name, LegacyRow $row): int => $this->create($context, $row, $parentFor($row)),
+        );
     }
 
     private function institutionId(): int
