@@ -2,6 +2,8 @@
 
 namespace App\LegacyMigration\Steps;
 
+use App\LegacyMigration\ArchivedRows;
+use App\LegacyMigration\ChunkedCopy;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\Finding;
@@ -24,8 +26,6 @@ final class MigrateResearchMembers implements Step
 {
     public const NAME = 'anggota';
 
-    private const BATCH = 500;
-
     private const STATUSES = ['Disetujui' => 'active', 'Anggota' => 'active', 'Menunggu Persetujuan' => 'inactive', 'Ditolak' => 'inactive'];
 
     public function name(): string
@@ -36,10 +36,10 @@ final class MigrateResearchMembers implements Step
     public function run(MigrationContext $context): void
     {
         $submissions = MigratedSubmissions::load($context);
-        $names = $this->statusNames($context);
+        $names = $this->statusNames(ArchivedRows::read($context, 'submission_member_statuses'));
         $winners = new MemberWinners($context, self::NAME);
         [$total, $leaders] = [0, 0];
-        foreach ($context->source->table('submission_members')->orderBy('id')->get()->chunk(self::BATCH) as $chunk) {
+        foreach ($context->source->table('submission_members')->orderBy('id')->get()->chunk(ChunkedCopy::BATCH) as $chunk) {
             $originals = array_map(static fn (object $raw): LegacyRow => LegacyRow::of('submission_members', $raw), $chunk->all());
             foreach ($originals as $original) {
                 $candidate = $this->candidate($context, $submissions, $names, $original);
@@ -51,9 +51,8 @@ final class MigrateResearchMembers implements Step
             $context->archive->archive('submission_members', $originals);
             $total += count($originals);
         }
-        $context->archive->archive('submission_member_statuses', array_map(static fn (object $raw): LegacyRow => LegacyRow::of('submission_member_statuses', $raw), $context->source->table('submission_member_statuses')->orderBy('id')->get()->all()));
         $rows = $winners->rows();
-        foreach (array_chunk($rows, self::BATCH) as $batch) {
+        foreach (array_chunk($rows, ChunkedCopy::BATCH) as $batch) {
             DB::table('research_members')->insert($batch);
         }
         $context->report->count(new RowCount(self::NAME, 'submission_members', $total, 'research_members', count($rows)));
@@ -102,13 +101,13 @@ final class MigrateResearchMembers implements Step
     }
 
     /**
+     * @param  list<LegacyRow>  $statuses
      * @return array<int, string>
      */
-    private function statusNames(MigrationContext $context): array
+    private function statusNames(array $statuses): array
     {
         $names = [];
-        foreach ($context->source->table('submission_member_statuses')->get(['id', 'nama']) as $raw) {
-            $row = LegacyRow::of('submission_member_statuses', $raw);
+        foreach ($statuses as $row) {
             $names[$row->id()] = trim($row->string('nama'));
         }
 

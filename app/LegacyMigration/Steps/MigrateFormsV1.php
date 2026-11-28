@@ -3,9 +3,11 @@
 namespace App\LegacyMigration\Steps;
 
 use App\Enums\DeadlineType;
+use App\LegacyMigration\ArchivedRows;
 use App\LegacyMigration\FormsV1\FormWriter;
 use App\LegacyMigration\FormsV1\PhaseWriter;
 use App\LegacyMigration\FormsV1\SubmissionFormV1;
+use App\LegacyMigration\FormsV1\TypePlan;
 use App\LegacyMigration\FormsV1\TypeUsage;
 use App\LegacyMigration\FormsV1\V1Blueprint;
 use App\LegacyMigration\LegacyRow;
@@ -51,37 +53,34 @@ final class MigrateFormsV1 implements Step
                 continue;
             }
             $row = $context->rules->apply($original);
-            $this->writeType($context, trim($row->string('nama')), $row->id(), [$usages[$row->id()], $output['access'], $at]);
+            $this->writeType($context, new TypePlan($row->id(), trim($row->string('nama')), $usages[$row->id()], $output['access'], $at));
             $mapped++;
         }
 
         foreach (self::ARCHIVED as $table) {
-            $this->archive($context, $table);
+            ArchivedRows::read($context, $table);
         }
         $context->report->count(new RowCount(self::NAME, 'submission_types', $types, 'form_phases', $mapped));
     }
 
-    /**
-     * @param  array{0: TypeUsage, 1: int, 2: CarbonImmutable}  $with  pemakaian jenis, akses Form luaran, jangkar waktu
-     */
-    private function writeType(MigrationContext $context, string $name, int $typeId, array $with): void
+    private function writeType(MigrationContext $context, TypePlan $plan): void
     {
-        [$usage, $outputAccess, $at] = $with;
+        [$name, $at] = [$plan->name, $plan->at];
         $forms = new FormWriter;
         $submission = $forms->form("Pengajuan {$name} (v1)", self::SUBMISSION_FORM, array_values(SubmissionFormV1::FIELDS), $at);
         $steps = [['access' => $submission['access'], 'phaseType' => 'Pengajuan', 'review' => true, 'kind' => DeadlineType::Submit, 'cycle' => null]];
 
-        foreach (V1Blueprint::from($usage)->cycles() as $cycle => $fileFields) {
+        foreach (V1Blueprint::from($plan->usage)->cycles() as $cycle => $fileFields) {
             $fields = array_map(static fn ($field): array => ['type' => $field->isUrl ? 'url' : 'file', 'label' => $field->label, 'required' => false], $fileFields);
             $roman = substr(DeadlineType::cycleName($cycle), strlen('Monev '));
             $monev = $forms->form("Laporan Monev {$roman} {$name} (v1)", self::MONEV_FORM, $fields, $at);
             $steps[] = ['access' => $monev['access'], 'phaseType' => 'Evaluasi Pengajuan', 'review' => true, 'kind' => DeadlineType::Submit, 'cycle' => $cycle];
         }
-        $steps[] = ['access' => $outputAccess, 'phaseType' => 'Evaluasi Pengajuan', 'review' => false, 'kind' => DeadlineType::Output, 'cycle' => null];
+        $steps[] = ['access' => $plan->outputAccess, 'phaseType' => 'Evaluasi Pengajuan', 'review' => false, 'kind' => DeadlineType::Output, 'cycle' => null];
 
         $phase = (new PhaseWriter)->phase("Tahap {$name} (v1)", $steps, $at);
-        $context->ids->record('submission_types', $typeId, 'forms', $submission['form']);
-        $context->ids->record('submission_types', $typeId, 'form_phases', $phase['phase']);
+        $context->ids->record('submission_types', $plan->typeId, 'forms', $submission['form']);
+        $context->ids->record('submission_types', $plan->typeId, 'form_phases', $phase['phase']);
     }
 
     /**
@@ -94,14 +93,5 @@ final class MigrateFormsV1 implements Step
         $parsed = is_string($oldest) ? LegacyRow::of('submissions', (object) ['id' => 0, 'created_at' => $oldest])->utcDateTime('created_at') : null;
 
         return $parsed ?? CarbonImmutable::now();
-    }
-
-    private function archive(MigrationContext $context, string $table): void
-    {
-        $rows = [];
-        foreach ($context->source->table($table)->orderBy('id')->get() as $raw) {
-            $rows[] = LegacyRow::of($table, $raw);
-        }
-        $context->archive->archive($table, $rows);
     }
 }

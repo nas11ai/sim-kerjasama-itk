@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class ChunkedCopy
 {
-    private const BATCH = 500;
+    /** Ukuran kelompok baca dan tulis, dipakai juga langkah yang menyalin sendiri. */
+    public const BATCH = 500;
 
     public function __construct(
         private readonly MigrationContext $context,

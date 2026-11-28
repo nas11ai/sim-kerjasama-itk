@@ -2,6 +2,7 @@
 
 namespace App\LegacyMigration\Submissions;
 
+use App\LegacyMigration\ArchivedRows;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
 use Illuminate\Support\Facades\DB;
@@ -85,10 +86,8 @@ final class SubmissionLookups
      */
     private static function names(MigrationContext $context, string $table): array
     {
-        $rows = array_map(static fn (object $raw): LegacyRow => LegacyRow::of($table, $raw), $context->source->table($table)->orderBy('id')->get()->all());
-        $context->archive->archive($table, $rows);
         $names = [];
-        foreach ($rows as $row) {
+        foreach (ArchivedRows::read($context, $table) as $row) {
             $names[$row->id()] = $row->string('nama');
         }
 

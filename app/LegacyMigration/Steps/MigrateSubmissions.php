@@ -2,6 +2,7 @@
 
 namespace App\LegacyMigration\Steps;
 
+use App\LegacyMigration\ChunkedCopy;
 use App\LegacyMigration\Files\DocumentRule;
 use App\LegacyMigration\FormsV1\FormV1;
 use App\LegacyMigration\FormsV1\FormV1Structure;
@@ -26,8 +27,6 @@ final class MigrateSubmissions implements Step
 {
     public const NAME = 'pengajuan';
 
-    private const BATCH = 500;
-
     /** @var array<int, FormV1|null> */
     private array $forms = [];
 
@@ -43,7 +42,7 @@ final class MigrateSubmissions implements Step
         $this->forms = [];
         $this->lookups = SubmissionLookups::load($context);
         [$total, $written] = [0, 0];
-        foreach ($context->source->table('submissions')->orderBy('id')->get()->chunk(self::BATCH) as $chunk) {
+        foreach ($context->source->table('submissions')->orderBy('id')->get()->chunk(ChunkedCopy::BATCH) as $chunk) {
             $originals = array_map(static fn (object $raw): LegacyRow => LegacyRow::of('submissions', $raw), $chunk->all());
             $plans = array_filter(array_map(fn (LegacyRow $original): ?array => $this->plan($context, $original), $originals));
             $this->flush($context, array_values($plans));
@@ -162,7 +161,7 @@ final class MigrateSubmissions implements Step
                     'created_at' => $plan['row']['created_at'], 'updated_at' => $plan['row']['updated_at']];
             }
         }
-        foreach (array_chunk($responses, self::BATCH) as $batch) {
+        foreach (array_chunk($responses, ChunkedCopy::BATCH) as $batch) {
             DB::table('form_field_responses')->insert($batch);
         }
     }

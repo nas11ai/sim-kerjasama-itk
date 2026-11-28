@@ -2,6 +2,7 @@
 
 namespace App\LegacyMigration\Steps;
 
+use App\LegacyMigration\ChunkedCopy;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\Finding;
@@ -22,8 +23,6 @@ final class MigrateStudentMembers implements Step
 {
     public const NAME = 'mahasiswa';
 
-    private const BATCH = 500;
-
     public function name(): string
     {
         return self::NAME;
@@ -35,7 +34,7 @@ final class MigrateStudentMembers implements Step
         $programs = $this->programNames($context);
         $seen = [];
         [$total, $written] = [0, 0];
-        foreach ($context->source->table('submission_student_members')->orderBy('id')->get()->chunk(self::BATCH) as $chunk) {
+        foreach ($context->source->table('submission_student_members')->orderBy('id')->get()->chunk(ChunkedCopy::BATCH) as $chunk) {
             $originals = array_map(static fn (object $raw): LegacyRow => LegacyRow::of('submission_student_members', $raw), $chunk->all());
             $rows = [];
             foreach ($originals as $original) {

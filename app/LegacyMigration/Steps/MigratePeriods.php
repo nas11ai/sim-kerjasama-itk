@@ -3,6 +3,7 @@
 namespace App\LegacyMigration\Steps;
 
 use App\Enums\DeadlineType;
+use App\LegacyMigration\ArchivedRows;
 use App\LegacyMigration\Exceptions\MissingPeriodDates;
 use App\LegacyMigration\FormsV1\FormV1;
 use App\LegacyMigration\FormsV1\FormV1Structure;
@@ -61,7 +62,7 @@ final class MigratePeriods implements Step
 
         $context->archive->archive('submission_periods', $originals);
         foreach (self::ARCHIVED as $table) {
-            $context->archive->archive($table, array_map(static fn (object $raw): LegacyRow => LegacyRow::of($table, $raw), $context->source->table($table)->orderBy('id')->get()->all()));
+            ArchivedRows::read($context, $table);
         }
         $context->report->count(new RowCount(self::NAME, 'submission_periods', count($originals), 'submission_periods', count($plans)));
     }
