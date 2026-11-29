@@ -102,18 +102,20 @@ $R php artisan db:seed --class=ReferenceDataSeeder --force
 $R php artisan legacy:migrate
 ```
 
-**Sebelum setiap jalan ulang**, kosongkan juga `storage/app/private/legacy/` bersamaan dengan membuat ulang database
-(`rm -rf storage/app/private/legacy/`). File disalin di luar transaksi database, dan `migrate:fresh` tidak
-menghapusnya; sisa salinan lama berisi data pribadi dan tidak boleh tertinggal.
+**Sebelum setiap jalan ulang**, kosongkan juga `storage/app/private/legacy/` dan `storage/app/public/announcements/legacy/`
+bersamaan dengan membuat ulang database (`rm -rf storage/app/private/legacy/ storage/app/public/announcements/legacy/`). File
+disalin di luar transaksi database, dan `migrate:fresh` tidak menghapusnya; sisa salinan lama berisi data pribadi dan tidak
+boleh tertinggal.
 
-**Hari pindah.** Runner menulis file ke `storage/app/private/legacy/` milik repo yang di-mount. Agar file itu
-dilayani aplikasi produksi, jalankan runner dari checkout produksi (storage-nya dipakai langsung), atau pindahkan
-folder `legacy/` itu ke storage aplikasi produksi bersama manifest `legacy_files` yang sudah ada di database.
+**Hari pindah.** Runner menulis file ke `storage/app/private/legacy/` dan lampiran pengumuman ke
+`storage/app/public/announcements/legacy/` milik repo yang di-mount. Agar file itu dilayani aplikasi produksi, jalankan
+runner dari checkout produksi (storage-nya dipakai langsung), atau pindahkan kedua folder `legacy/` itu ke storage aplikasi
+produksi bersama manifest `legacy_files` yang sudah ada di database.
 
 Langkah berjalan menurut urutan FK: `organisasi`, `komponen-rab`, `skema`, `pengguna`, `profil`, `reviewer` (MIG-2),
 lalu `form-v1`, `periode`, `pengajuan`, `anggota`, `mahasiswa`, `mitra`, `rab`, `target-luaran` (MIG-3), lalu
-`evaluasi-proposal-v1`, `evaluasi-monev-v1`, `review`, `revisi`, `putaran`, `laporan-monev`, `penilaian-monev`,
-`tindak-lanjut` (MIG-4).
+`evaluasi-proposal-v1`, `evaluasi-monev-v1`, `review`, `revisi`, `putaran`, `laporan-monev`, `penilaian-monev` (MIG-4),
+lalu `luaran`, `pengumuman`, `aktivitas` (MIG-5), dan terakhir `tindak-lanjut` (MIG-4), yang hanya membaca v2.
 Langkah menulis lewat `DB::table()` tanpa Action, event, atau notifikasi (ADR 0020), jadi tidak ada email terkirim.
 Password lama tetap berlaku karena hash bcrypt v1 disalin apa adanya; pengguna masuk lewat form login v2.
 
@@ -183,8 +185,9 @@ Tanggal yang salah urut menurut cek kesiapan v2 (BR-FE-36) juga menghentikan jal
    monev yang dipakai jenis itu: Penelitian, Pengabdian, Penelitian Kemitraan punya Monev I (70%) dan II (100%); Penelitian
    Berbasis Luaran hanya 100% (Monev I); BIMA dan Pengmas Kemitraan 2026 tanpa monev.
 2. File tambahan tanpa persen masuk Form monev terakhir jenis itu; bila jenis itu tidak punya monev dibuat satu Laporan Monev I.
-3. Field Form pengajuan v1 sama untuk semua jenis; hanya Judul dan Skema wajib. `jumlah_anggota`, `jumlah_lab`,
-   `jumlah_mahasiswa`, `batas_pengecualian` hanya diarsip.
+3. Field Form pengajuan v1 sama untuk semua jenis; hanya Judul dan Skema wajib. Skema ditulis di kolom `scheme_id` dan,
+   seperti wizard v2, juga sebagai isian (id skema v2), sehingga pengajuan Perlu Revisi bisa dikirim ulang (BR-SM-02;
+   diperbaiki di MIG-5). `jumlah_anggota`, `jumlah_lab`, `jumlah_mahasiswa`, `batas_pengecualian` hanya diarsip.
 4. `trl_id` kosong; kategori TKT v1 menjadi isian teks "Kategori TKT (v1)".
 5. Form, tahap, dan langkah v1 aktif dan terbit, berstempel waktu pengajuan v1 tertua (BR-FE-11).
 6. Periode: nama di-trim, nama ganda diberi akhiran `(v1 #<id>)`; aktif bila `last_progress_time` (jam Makassar) masih di
@@ -292,6 +295,114 @@ file lain `missing_file` karena storage kosong, tugas P4); baris monev 2.904 ke 
 disetujui), jawaban 48.112 ke 45.067 jawaban lembar (termasuk Hasil Monev; 110 jawaban bertumpuk, 34 dilaporkan). Tindak lanjut
 operator 96: 78 pengajuan menunggu keputusan, 12 kursi proposal dan 6 kursi monev yang reviewernya anggota. Catatan terkirim
 (berstatus "Revisi ke-N" dan dikirim) berjumlah 3.600; fakta rencana menyebut 2.958.
+
+## MIG-5: luaran, pengumuman, aktivitas, pemeriksaan
+
+Tiga langkah sesudah `penilaian-monev`, semuanya lewat `DB::table()` (ADR 0020), ditambah perintah `legacy:verify`. Rencana:
+[`2026-11-29-mig5-luaran-pengumuman-audit-pemeriksaan.md`](../../docs/plans/2026-11-29-mig5-luaran-pengumuman-audit-pemeriksaan.md).
+
+| Langkah | Isi |
+| --- | --- |
+| `luaran` | Luaran terealisasi v1 (`publication_histories`, `articles`, `meeting_histories`, `books`, `pks`, `intellectual_properties`, `prototypes`) menjadi `research_outputs` beserta file buktinya (`research_output_files`). |
+| `pengumuman` | `posts` v1 menjadi pengumuman publik, `post_files` Aktif menjadi lampirannya di disk `public`. |
+| `aktivitas` | Permintaan v1 yang mengubah data (`user_activity_logs` POST, PUT, PATCH, DELETE) menjadi entri log audit v2. |
+
+**Keputusan builder MIG-5 (pemilik boleh membalik, tugas P12):**
+
+1. **Log aktivitas: hanya POST, PUT, PATCH, DELETE yang dipindah** (34.111 baris). Ini menyimpang dari desain §6.2 butir 10
+   (semua baris). GET dan HEAD (156.284) adalah kunjungan halaman, jenis kejadian yang tidak pernah dicatat log audit v2;
+   memindahkannya membanjiri Log Audit dan Aktivitas Terbaru operator. Keduanya dilaporkan sebagai satu temuan ringkasan
+   `not_migrated`. Pembalikannya cukup mengubah satu konstanta (`MigrateActivityLogs::METHODS`).
+2. Entri log v1: `log_name = 'audit'`, deskripsi `"Aktivitas SIMPAS v1 ({METHOD})"`, tanpa subjek, `causer` = pengguna v2,
+   `properties = {legacy_id, method, path}`. `path` adalah URL tanpa skema, host, dan query string. IP, user agent, status
+   respons, `request_payload`, dan `response_body` tidak dibaca (desain §6.6). Tabel ini tidak diarsip ke `legacy_records`,
+   karena isinya sudah tersimpan di `activity_log`.
+3. Luaran per tabel (kunci metadata v2 dari kolom v1; kolom lain hanya diarsip):
+   - `publication_histories` ke `article`: `title` dari `judul`, `journal_name` dari `nama_jurnal`, `journal_type` dari
+     `journal_type_id` (Jurnal Internasional ke `international`, Jurnal Nasional ke `national`), `year` dari `tahun`, `url`
+     dari `url`, `doi` kosong; file `file_path_bukti`.
+   - `articles` ke `article`: `title` dari `judul`, `url` dari `url`, `year` dari tahun `tanggal`; `journal_name` dan
+     `journal_type` kosong.
+   - `meeting_histories` ke `meeting`: `title` dari `judul`, `year` dari `tahun`, `description` dari `abstrak`,
+     `meeting_type` kosong; file `file_path_bukti`.
+   - `books` ke `book`: `title` dari `judul_buku`, `year` dari tahun `tanggal`, `publisher` dan `isbn` kosong; file `file_path`.
+   - `pks` ke `pks`: `title` dari `judul_pks`, `involved_parties` dari `pihak_terlibat`, `start_date` dari `tanggal_mulai`,
+     `end_date` dari `tanggal_selesai`, `description` dari `deskripsi`; file `file_path`.
+   - `intellectual_properties` ke `ip`: `title` dari `judul_penelitian`, `ip_type` (Hak Cipta ke `copyright`, Paten
+     Sederhana ke `simple_patent`, Paten (Biasa) ke `patent`, Desain Industri ke `industrial_design`, Merk ke `trademark`),
+     `registration_date` dari `tanggal`, `registration_number` dan `status` kosong; file dari `intellectual_property_files`.
+   - `prototypes` ke `prototype`: `name` dari `judul_penelitian`, `prototype_type = other`, `description` dari `deskripsi`;
+     file dari `prototype_files`.
+4. Nilai tidak ditebak. Tahun = tahun 4 digit pertama (1900 s.d. 2099) di teks; teks tanpa tahun menjadi kosong +
+   `invalid_value`. Tahun yang diambil dari teks lebih panjang dilaporkan `derived_value`. URL bukan `http(s)://` dan tanggal
+   yang tidak berbentuk `Y-m-d` menjadi kosong + `invalid_value`. Isian wajib yang tidak punya kolom sumber dibiarkan kosong.
+5. Luaran: `created_by` = pengusul pengajuan v2 (`submitted_by`). `created_at` HKI dan prototipe yang kosong = `created_at`
+   file anak tertuanya, selain itu `updated_at` pengajuan v2 (`derived_value`).
+6. File luaran: `original_name = "Bukti {label} {n}.{ext}"` (label Artikel, Seminar, Buku, PKS, HKI, Prototipe; n mulai 1
+   per luaran), `size` dari salinan. File yang tidak tersalin tidak membuat baris `research_output_files`.
+7. Pengumuman: `type = public`, `created_by` = pengguna v2 penulis post, `title` lewat `ColumnText::fit()`, `content` =
+   `AnnouncementHtml::sanitize(isi)`, tanpa target peran. Post yang di v1 tidak tampil (status Tidak Aktif atau tanpa file
+   Aktif) mendapat `expired_at` = `updated_at` (`derived_value`), sehingga tersembunyi dari pembaca tetapi tetap ada di layar
+   kelola.
+8. Lampiran pengumuman: hanya `post_files` Aktif (yang lain `inactive_row`). Disalin ke disk `public` di bawah
+   `announcements/legacy/`, `file_name = "Lampiran {n}.{ext}"`, `mime_type` dari disk, `file_size` dari salinan.
+   `legacy_files.target_disk` mencatat disknya.
+9. Pemeriksa invarian: pelanggaran membuat `legacy:verify` keluar 1. Pengecualian yang diterima tetap dilaporkan per id
+   (`accepted_exception`): ADR 0020 butir 3 (diputus tanpa reviewer), BR-SM-01 v1 (desain §5 butir 7), isian file wajib yang
+   filenya tidak tersalin, isian wajib luaran tanpa sumber v1, BR-RO-04 tanpa file v1, PKS pada Penelitian (B32), pengusul
+   nonaktif pada pengajuan yang sudah diputus.
+10. Contoh uji pemilik (desain §6.7): satu pengajuan induk per (jenis v1, status v2) ber-`legacy_id` terkecil, ditambah satu
+    pengajuan yang punya luaran, Monev II, dan catatan revisi. Paling banyak 25, hanya id (`owner_sample`).
+
+**Pemeriksaan sesudah migrasi.** `legacy:verify` hanya membaca v1 dan v2; yang ditulis hanya laporannya:
+
+```bash
+$R php artisan legacy:verify
+```
+
+Bawaannya membaca laporan `migrate-*.json` terbaru di `storage/app/private/legacy-migration/`; `--migrate-report=<path>`
+memakai laporan tertentu, `--report=<path dasar>` seperti pada `legacy:migrate` (bawaan `verify-<waktu>.md` dan `.json`).
+Urutan pemeriksaan: rekonsiliasi (`rekonsiliasi-baris`, `rekonsiliasi-dana`, `rekonsiliasi-status`, `rekonsiliasi-file`,
+`rekonsiliasi-tabel`), invarian (`invarian-pengajuan`, `invarian-review`, `invarian-akses`, `invarian-luaran`,
+`invarian-akun`, `invarian-pengumuman`), lalu `contoh-uji-pemilik`. Pemeriksaan yang melempar dicatat sebagai kegagalan dan
+pemeriksaan berikutnya tetap jalan. **Kode keluar 1** bila ada kegagalan (termasuk laporan migrasi yang hilang, rusak, atau
+mencatat kegagalan), `invariant_violation`, atau `unexplained_difference`; `accepted_exception` dan `owner_sample` tidak
+menghalangi. Tabel v1 yang kosong dicatat "tidak diperiksa".
+
+**Batasan yang diketahui:**
+
+- Baris file anak (`intellectual_property_files`, `prototype_files`) tidak melewati `RuleSkip` maupun `rules->apply()`;
+  `post_files` menghormati `skip` tetapi tidak `fix`. Aturan untuk baris itu ditulis pada baris induknya.
+- `legacy:verify` tidak menerapkan `fix` RuleBook pada sisi v1 rekonsiliasi dana dan status. `rules.php` saat ini hanya
+  memperbaiki `schemes` dan `user_profiles`, jadi belum berpengaruh.
+- `FILTER_VALIDATE_URL` menolak sebagian URL yang dipakai orang: pada latihan, 4 URL artikel `http(s)://` yang memuat spasi
+  dikosongkan (`invalid_value`); baris utuhnya tetap di `legacy_records`.
+- Rekonsiliasi hitungan baris menghitung `invalid_value` sebagai kode lewati, jadi baris yang tertulis dengan `invalid_value`
+  bisa menutupi satu baris yang hilang tanpa temuan di pasangan langkah dan tabel yang sama.
+- File buku v1 tersimpan di `books/<waktu>_<nama asli>`, di luar `private/`, dan namanya memuat spasi. Aturan jalur file
+  menolaknya (`rejected_file` "path tidak sah"), jadi 10 file buku tidak ikut walau salinan storage lengkap (B33).
+
+**Latihan MIG-5 2026-11-29 pada dump asli** (target `simpas_migrasi` kosong, storage v1 berupa direktori kosong; batas
+skema, tanggal periode, dan tiga aturan NIDN hanya nilai sementara yang tidak di-commit): `legacy:migrate` kode keluar 0,
+durasi seluruh migrasi 54 detik; `legacy:verify` kode keluar 0, 16 detik (keduanya termasuk menyalakan container runner).
+Hitungan MIG-5: `publication_histories` 296, `articles` 384, `meeting_histories` 139, `books` 10, `pks` 5,
+`intellectual_properties` 157, `prototypes` 88, jumlahnya 1.079 ke 1.079 `research_outputs`; file bukti 693 baris sumber ke 0
+(semua `missing_file` karena storage kosong, ditambah 10 buku `rejected_file`); `posts` 13 ke 13 pengumuman (1 post tanpa
+file disembunyikan), `post_files` 15 ke 0 lampiran (`missing_file`); `user_activity_logs` 34.111 ke 34.111 entri
+`activity_log`, 156.284 GET/HEAD dalam satu temuan `not_migrated`. Temuan MIG-5: `missing_file` 693, `rejected_file` 10,
+`invalid_value` 60 (44 URL publikasi, 9 tahun publikasi, 7 URL artikel), `derived_value` 64 (58 HKI bertanggal file
+tertua, 5 tahun publikasi dari teks lebih panjang, 1 post tersembunyi), `not_migrated` 1. Pemeriksaan: tanpa kegagalan,
+pelanggaran invarian, atau selisih tanpa penjelasan; `accepted_exception` 1.013 (`invarian-luaran` 792: 542 isian wajib
+luaran tanpa sumber v1, 245 HKI dan prototipe tanpa file bukti, 5 PKS pada Penelitian; `invarian-pengajuan` 41 pengajuan
+aktif ganda v1; `invarian-review` 180 diputus tanpa reviewer aktif); 25 contoh uji pemilik; 5 tabel v1 kosong tidak
+diperiksa. Cocok dengan fakta rencana (1.079 luaran, 13 pengumuman, 34.111 aktivitas, 14 tahun tidak bersih, 58 HKI tanpa
+tanggal); URL artikel yang dikosongkan 7, bukan 3, karena batasan `FILTER_VALIDATE_URL` di atas.
+
+Dua bug ditemukan dan diperbaiki dengan test: test ujung ke ujung `legacy:verify` menemukan isian Skema wajib yang tidak
+pernah ditulis (setiap pengajuan terkirim melanggar BR-SM-02 dan pengajuan Perlu Revisi tidak bisa dikirim ulang; keputusan
+builder MIG-3 butir 3), dan latihan menemukan bahwa nama jenis jurnal di dump adalah "Jurnal Internasional" dan "Jurnal
+Nasional", sehingga ke-296 publikasi kehilangan `journal_type`. Penyalinan file luaran dan lampiran belum dilatih pada
+storage v1 asli (P4); latihan resmi di staging menunggu P13.
 
 ## File v1
 

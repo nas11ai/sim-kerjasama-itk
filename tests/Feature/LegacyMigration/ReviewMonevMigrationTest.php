@@ -42,6 +42,10 @@ beforeEach(function () {
         'evaluation_components', 'evaluation_component_statuses', 'evaluation_indicators', 'evaluation_indicator_statuses', 'scale_definitions',
         'scale_definition_statuses', 'questionnaire_forms', 'questions', 'question_types', 'choices', 'answers', 'submission_monev_statuses',
         'submission_revisions', 'submission_revision_statuses', 'revision_fixes',
+        // MIG-5: kosong di sini; OutputAnnouncementMigrationTest mengisinya.
+        'publication_histories', 'articles', 'meeting_histories', 'books', 'pks', 'journal_types', 'meeting_types',
+        'intellectual_properties', 'intellectual_property_files', 'intellectual_property_types', 'prototypes', 'prototype_files', 'prototype_types',
+        'posts', 'post_files', 'post_statuses', 'post_file_statuses', 'user_activity_logs',
     );
     reviewMonevIdentity();
     reviewMonevSubmissions();

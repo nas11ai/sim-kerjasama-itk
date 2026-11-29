@@ -2,6 +2,8 @@
 
 namespace App\LegacyMigration;
 
+use App\LegacyMigration\Steps\MigrateActivityLogs;
+use App\LegacyMigration\Steps\MigrateAnnouncements;
 use App\LegacyMigration\Steps\MigrateBudgetComponents;
 use App\LegacyMigration\Steps\MigrateBudgetLines;
 use App\LegacyMigration\Steps\MigrateFormsV1;
@@ -15,6 +17,7 @@ use App\LegacyMigration\Steps\MigratePeriods;
 use App\LegacyMigration\Steps\MigrateProfiles;
 use App\LegacyMigration\Steps\MigrateProposalEvaluations;
 use App\LegacyMigration\Steps\MigrateResearchMembers;
+use App\LegacyMigration\Steps\MigrateResearchOutputs;
 use App\LegacyMigration\Steps\MigrateReviewers;
 use App\LegacyMigration\Steps\MigrateReviewRounds;
 use App\LegacyMigration\Steps\MigrateReviews;
@@ -57,6 +60,9 @@ final class StepRegistry
             app(MigrateReviewRounds::class),
             app(MigrateMonevReports::class),
             app(MigrateMonevScores::class),
+            app(MigrateResearchOutputs::class),
+            app(MigrateAnnouncements::class),
+            app(MigrateActivityLogs::class),
             app(MigrateOperatorFollowUps::class),
         ];
     }
