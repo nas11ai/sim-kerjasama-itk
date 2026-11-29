@@ -11,10 +11,14 @@ use App\LegacyMigration\Files\LegacyFiles;
 use App\LegacyMigration\IdMap;
 use App\LegacyMigration\LegacySource;
 use App\LegacyMigration\MigrationContext;
+use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\MigrationReport;
 use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\Step;
+use App\LegacyMigration\Verify\MigrateReportJson;
+use App\LegacyMigration\Verify\VerifyCheck;
+use App\LegacyMigration\Verify\VerifyContext;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\DB;
@@ -220,4 +224,26 @@ function ids(MigrationReport $report, FindingCode $code): array
 function legacyColumns(): array
 {
     return require __DIR__.'/../Fixtures/legacy/columns.php';
+}
+
+/**
+ * Menjalankan satu pemeriksaan legacy:verify atas laporan migrasi $migrateJson (bawaan: laporan kosong).
+ */
+function legacyVerify(VerifyCheck $check, ?string $migrateJson = null): MigrationReport
+{
+    $report = new MigrationReport('Laporan pemeriksaan migrasi v1');
+    $migrate = MigrateReportJson::fromJson($migrateJson ?? (new MigrationReport)->toJson());
+    $check->run(new VerifyContext(app(LegacySource::class), $report, $migrate));
+
+    return $report;
+}
+
+/**
+ * "{tabel}#{id}: {detail}" untuk setiap temuan satu kode, berurutan seperti dilaporkan.
+ *
+ * @return list<string>
+ */
+function verifyLines(MigrationReport $report, FindingCode $code): array
+{
+    return array_map(static fn (Finding $finding): string => "{$finding->reference()}: {$finding->detail}", $report->findingsOf($code));
 }

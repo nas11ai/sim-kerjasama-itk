@@ -148,3 +148,11 @@ it('keeps running other checks after one throws', function () {
     expect($ran->getArrayCopy())->toBe(['cek-berikut'])
         ->and(verifyCommandMarkdown())->toContain('- cek-palsu: RuntimeException');
 });
+
+it('runs the invariants and the owner samples after reconciliation', function () {
+    $names = array_map(static fn (VerifyCheck $check): string => $check->name(), app(VerifyChecks::class)->all());
+
+    expect(array_slice($names, -7))->toBe([
+        'invarian-pengajuan', 'invarian-review', 'invarian-akses', 'invarian-luaran', 'invarian-akun', 'invarian-pengumuman', 'contoh-uji-pemilik',
+    ])->and($names[count($names) - 8])->toBe('rekonsiliasi-tabel');
+});

@@ -1,0 +1,118 @@
+<?php
+
+namespace App\LegacyMigration\Verify\Invariants;
+
+use App\LegacyMigration\Verify\FileGaps;
+use App\LegacyMigration\Verify\VerifyCheck;
+use App\LegacyMigration\Verify\VerifyContext;
+use App\Models\OutputTypeDefinition;
+use App\Models\ResearchOutput;
+use App\States\Submission\Approved;
+use App\Support\ResearchOutputMetadata;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Luaran pada pengajuan hasil migrasi terhadap syarat ResearchOutputGuard: induk Approved, tipe terdaftar, jenis
+ * pengajuan, isi metadata, dan file bukti.
+ */
+final class OutputInvariants implements VerifyCheck
+{
+    public const NAME = 'invarian-luaran';
+
+    private const TABLE = 'research_outputs';
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function run(VerifyContext $c): void
+    {
+        $findings = new InvariantFindings($c, self::NAME);
+        $reasons = new OutputFileReasons(new FileGaps($c->source));
+        $definitions = OutputTypeDefinition::query()->get()->keyBy('code');
+        $outputs = ResearchOutput::query()
+            ->whereHas('formSubmission', static fn (Builder $submission) => $submission->whereNotNull('legacy_id'))
+            ->with(['formSubmission.scheme.submissionType', 'files:id,research_output_id']);
+        foreach ($outputs->lazyById(MigratedScope::CHUNK) as $output) {
+            $this->check($findings, $output, $definitions->get($output->output_type), $reasons);
+        }
+    }
+
+    private function check(InvariantFindings $findings, ResearchOutput $output, ?OutputTypeDefinition $definition, OutputFileReasons $reasons): void
+    {
+        $submission = $output->formSubmission;
+        if (!$submission->status instanceof Approved) {
+            // BR-RO-01 — luaran hanya untuk pengajuan Approved.
+            $findings->violation(self::TABLE, $output->id, 'BR-RO-01: induk berstatus '.MigratedScope::statusOf($submission));
+        }
+        if ($definition === null) {
+            $findings->violation(self::TABLE, $output->id, "BR-RO-05: output_type {$output->output_type} tidak terdaftar");
+
+            return;
+        }
+        $this->submissionType($findings, $output, $definition);
+        $this->metadata($findings, $output, $definition);
+        if ($definition->requires_files && $output->files->isEmpty()) {
+            // BR-RO-04 — tipe berlampiran wajib; luaran v1 tanpa file yang bisa dipindah diterima (keputusan builder 9).
+            $findings->accepted(self::TABLE, $output->id, "BR-RO-04: {$output->output_type} tanpa file bukti, {$reasons->of($output->id)}");
+        }
+    }
+
+    /**
+     * BR-RO-02 — tipe yang dibatasi ke satu jenis pengajuan; v1 mengizinkan PKS pada Penelitian (B32).
+     */
+    private function submissionType(InvariantFindings $findings, ResearchOutput $output, OutputTypeDefinition $definition): void
+    {
+        $restricted = $definition->submission_type;
+        $actual = $output->formSubmission->submissionType()?->name;
+        if ($restricted === null || $restricted === $actual) {
+            return;
+        }
+        $type = $actual ?? 'tanpa jenis';
+        $findings->accepted(self::TABLE, $output->id, "BR-RO-02: {$output->output_type} hanya untuk {$restricted}, pengajuan berjenis {$type} (B32)");
+    }
+
+    /**
+     * BR-RO-09 — isian wajib yang v1 tidak punya kolom sumbernya dibiarkan kosong (keputusan builder 4), jadi kosong
+     * diterima; nilai yang terisi tetapi tidak valid adalah pelanggaran.
+     */
+    private function metadata(InvariantFindings $findings, ResearchOutput $output, OutputTypeDefinition $definition): void
+    {
+        $metadata = $output->metadata ?? [];
+        $keys = self::problemKeys($definition, $metadata);
+        if ($keys === []) {
+            return;
+        }
+        $blank = array_filter($keys, static fn (string $key): bool => self::isBlank($metadata[$key] ?? null));
+        $list = implode(', ', $keys);
+        if (count($blank) === count($keys)) {
+            $findings->accepted(self::TABLE, $output->id, "BR-RO-09: isian wajib tanpa sumber v1: {$list}");
+
+            return;
+        }
+        $findings->violation(self::TABLE, $output->id, "BR-RO-09: isian tidak valid: {$list}");
+    }
+
+    /**
+     * @param  array<string, string|int|null>  $metadata
+     * @return list<string> kunci metadata yang ditolak ResearchOutputMetadata
+     */
+    private static function problemKeys(OutputTypeDefinition $definition, array $metadata): array
+    {
+        try {
+            ResearchOutputMetadata::validated($definition, $metadata);
+        } catch (ValidationException $e) {
+            return array_map(static fn (string $key): string => Str::after($key, 'metadata.'), array_keys($e->errors()));
+        }
+
+        return [];
+    }
+
+    private static function isBlank(string|int|null $value): bool
+    {
+        return $value === null || (is_string($value) && trim($value) === '');
+    }
+}
