@@ -6,7 +6,7 @@
 # bagian File v1). Keduanya harus di luar checkout.
 #
 # Skrip ini SENGAJA tidak menyalakan situs (`artisan up`) maupun worker (`compose start queue scheduler`),
-# juga saat gagal: situs baru dibuka oleh keputusan go (runbook bagian C, langkah 6 dan 7).
+# juga saat gagal: situs baru dibuka oleh keputusan go (panduan docs/runbook/hari-pindah-migrasi-v1.md langkah C3).
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then

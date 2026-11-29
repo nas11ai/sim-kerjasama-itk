@@ -443,28 +443,16 @@ Pemeriksaan: tanpa kegagalan, pelanggaran invarian, atau selisih tanpa penjelasa
 
 ## Mengambil data v1
 
-Satu-satunya tempat perintah pengambilan data v1 (B39); runbook hari pindah dan latihan menunjuk ke sini. `<server-v1>`,
-`<user>`, `<db-v1>`, dan path adalah placeholder: isi dengan nilai sebenarnya, jangan menuliskannya ke repo. Simpan hasilnya di
-luar checkout (mis. `/srv/migrasi-v1/`): dump dan storage berisi data pribadi.
-
-```bash
-mysqldump --single-transaction --routines <db-v1> > simpas.sql                                   # di server v1
-scp <user>@<server-v1>:simpas.sql /srv/migrasi-v1/simpas.sql                                      # di mesin migrasi
-rsync -a --delete <user>@<server-v1>:/path/simpas/storage/app/private/ /srv/migrasi-v1/storage-v1/private/
-rsync -a --delete <user>@<server-v1>:/path/simpas/storage/app/public/books/ /srv/migrasi-v1/storage-v1/public/books/
-```
-
-`scp` dan `rsync` berjalan di mesin migrasi dan hanya membaca dari v1; tidak ada yang dipasang atau dijalankan di server v1.
-Semua perintah boleh diulang; pada hari pindah cukup jalankan lagi. Baris `public/books` untuk file buku v1, yang tersimpan di
-disk public v1 (`books/<waktu>_<nama asli>`, B33). Hanya `public/books` yang disalin dari disk public: lampiran pengumuman v1 ada
-di `private/`, dan isi lain disk public v1 tidak dirujuk tabel mana pun.
+Perintah `mysqldump`, `scp`, dan `rsync` untuk dump dan file v1 hanya ditulis di panduan pelaksana
+[`docs/runbook/hari-pindah-migrasi-v1.md`](../../docs/runbook/hari-pindah-migrasi-v1.md) langkah B4 dan B5 (B39). Salinan
+storage berisi `private/` dan `public/books/` (file buku v1 ada di disk public v1, B33).
 
 ## File v1
 
 Unggahan v1 (mis. foto profil) hidup di storage v1, bukan di database. Migrasi menyalinnya dari salinan
 hanya-baca, jadi runner tidak pernah menyentuh storage v1 yang asli.
 
-1. Tarik storage dari server v1 dengan dua perintah `rsync` di bagian [Mengambil data v1](#mengambil-data-v1).
+1. Tarik storage dari server v1 dengan dua perintah `rsync` di panduan pelaksana, langkah B5.
 
 2. Pasang salinan itu ke runner hanya-baca dan tunjuk lewat env (mount `:ro` membuat sumber file tidak bisa ditulis):
 
