@@ -4,6 +4,7 @@ use App\Data\View\Announcement\AnnouncementDetailData;
 use App\LegacyMigration\IdMap;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\Report\FindingCode;
+use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\Steps\MigrateAnnouncements;
 use App\Models\Announcement;
 use App\Models\User;
@@ -51,9 +52,9 @@ function migrateAnnouncementsUtc(mixed $value): string
     return CarbonImmutable::parse((string) $value)->utc()->format('Y-m-d H:i:s');
 }
 
-function migrateAnnouncementsRun(): MigrationContext
+function migrateAnnouncementsRun(?RuleBook $rules = null): MigrationContext
 {
-    $context = legacyContext();
+    $context = legacyContext(rules: $rules);
     (new MigrateAnnouncements)->run($context);
 
     return $context;
@@ -179,7 +180,8 @@ it('reports active attachments of skipped or missing posts', function () {
     $context = migrateAnnouncementsRun();
 
     expect(DB::table('announcement_files')->count())->toBe(0)
-        ->and(ids($context->report, FindingCode::OrphanReference))->toBe([4, 3, 1, 2]);
+        ->and(array_map(static fn ($f): string => $f->reference(), $context->report->findingsOf(FindingCode::OrphanReference)))
+        ->toBe(['post_files#4', 'posts#3', 'post_files#1', 'post_files#2']);
 });
 
 it('keeps a post with a blank title and reports it', function (?string $title) {
@@ -192,3 +194,38 @@ it('keeps a post with a blank title and reports it', function (?string $title) {
     expect(DB::table('announcements')->pluck('title')->all())->toBe([''])
         ->and(array_map(static fn ($finding): string => "{$finding->reference()}: {$finding->detail}", $invalid))->toBe(['posts#3: judul: kosong di v1']);
 })->with(['spasi' => ['   '], 'null' => [null]]);
+
+it('[B36] passes attachment rows through the skip and fix rules before reading them', function () {
+    migrateAnnouncementsFixture();
+    putLegacy('private/posts/1.pdf', 'a');
+    putLegacy('private/posts/2.pdf', 'b');
+    putLegacy('private/posts/3.pdf', 'c');
+    migrateAnnouncementsPost(3);
+    migrateAnnouncementsFile(1, 3);
+    migrateAnnouncementsFile(2, 3, ['post_file_status_id' => 2]);
+    migrateAnnouncementsFile(3, 3);
+
+    $context = migrateAnnouncementsRun(RuleBook::fromArray([
+        'skip' => ['post_files' => [1 => 'uji']],
+        'fix' => ['post_files' => [2 => ['post_file_status_id' => ['from' => 'post_id']], 3 => ['post_id' => null]]],
+    ]));
+
+    $reference = static fn (FindingCode $code): array => array_map(static fn ($f): string => $f->reference(), $context->report->findingsOf($code));
+    expect(DB::table('announcement_files')->pluck('file_name')->all())->toBe([])
+        ->and($reference(FindingCode::SkippedByRule))->toBe(['post_files#1'])
+        ->and($reference(FindingCode::InactiveRow))->toBe(['post_files#2'])
+        ->and($reference(FindingCode::OrphanReference))->toBe(['post_files#3']);
+});
+
+it('[B36] falls back to application/octet-stream when the attachment type cannot be detected', function () {
+    migrateAnnouncementsFixture();
+    putLegacy('private/posts/catatan', '');
+    migrateAnnouncementsPost(3);
+    migrateAnnouncementsFile(1, 3, ['file_path' => 'private/posts/catatan']);
+
+    migrateAnnouncementsRun();
+
+    $file = DB::table('announcement_files')->first();
+    expect($file->mime_type)->toBe('application/octet-stream')
+        ->and($file->file_name)->toBe('Lampiran 1');
+});

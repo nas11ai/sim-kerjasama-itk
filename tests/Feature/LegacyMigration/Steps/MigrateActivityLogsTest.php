@@ -156,3 +156,18 @@ it('honours skip rules', function () {
     expect(DB::table('activity_log')->count())->toBe(1)
         ->and(ids($context->report, FindingCode::SkippedByRule))->toBe([2]);
 });
+
+it('[B36] pairs the moved rows and records the whole table, page views included, for table coverage', function () {
+    migrateActivityLogsFixture();
+    migrateActivityLogsRow(1, 'POST');
+    migrateActivityLogsRow(2, 'GET');
+    migrateActivityLogsRow(3, 'HEAD');
+    migrateActivityLogsRow(4, 'PUT');
+
+    $context = migrateActivityLogsRun();
+
+    $json = json_decode($context->report->toJson(), true);
+    expect([$json['counts'][0]['source_rows'], $json['counts'][0]['target_rows']])->toBe([2, 2])
+        ->and($json['source_rows'])->toBe([['source_table' => 'user_activity_logs', 'rows' => 4]])
+        ->and($context->report->findingsOf(FindingCode::NotMigrated)[0]->detail)->toBe('2 baris GET/HEAD (keputusan builder MIG-5 butir 1)');
+});

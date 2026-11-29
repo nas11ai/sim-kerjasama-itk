@@ -30,7 +30,9 @@ final class OutputReader
     public function year(string $column): ?int
     {
         [$year, $derived] = OutputValues::year($this->row->nullableString($column));
-        $derived && $this->derived[] = $column;
+        if ($derived) {
+            $this->derived[] = $column;
+        }
 
         return $this->checked($column, $year);
     }

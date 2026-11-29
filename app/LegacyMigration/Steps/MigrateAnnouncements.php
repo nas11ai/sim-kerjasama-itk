@@ -65,7 +65,9 @@ final class MigrateAnnouncements implements Step
 
             return null;
         }
-        $hidden && $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'posts', $post->id(), 'expired_at diisi dari updated_at: post tidak tampil di v1'));
+        if ($hidden) {
+            $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'posts', $post->id(), 'expired_at diisi dari updated_at: post tidak tampil di v1'));
+        }
         $id = DB::table('announcements')->insertGetId([
             'title' => $this->title($context, $text, $post),
             'content' => AnnouncementHtml::sanitize($post->nullableString('isi') ?? ''),
@@ -100,16 +102,16 @@ final class MigrateAnnouncements implements Step
     {
         $n = 0;
         foreach ($active as $file) {
-            if (RuleSkip::applies($context, self::NAME, $file)) {
-                continue;
+            if (PostFiles::attach($context, self::NAME, $file, $announcementId, $n + 1)) {
+                $n++;
             }
-            PostFiles::attach($context, $file, $announcementId, $n + 1) && $n++;
         }
 
         return $n;
     }
 
     /**
+     * Lampiran yang dilewati berkas aturan dilaporkan dan dilompati; `fix` diterapkan sebelum status dan post dibaca (B36).
      * Lampiran yang bukan Aktif dilaporkan dan dibuang.
      *
      * @param  list<LegacyRow>  $files
@@ -119,7 +121,11 @@ final class MigrateAnnouncements implements Step
     private function activeByPost(MigrationContext $context, array $files, array $statuses): array
     {
         $grouped = [];
-        foreach ($files as $file) {
+        foreach ($files as $original) {
+            if (RuleSkip::applies($context, self::NAME, $original)) {
+                continue;
+            }
+            $file = $context->rules->apply($original);
             $status = $file->nullableInt('post_file_status_id');
             if ($status === null || ($statuses[$status] ?? '') !== PostVisibility::ACTIVE) {
                 $context->report->add(new Finding(self::NAME, FindingCode::InactiveRow, 'post_files', $file->id(), 'Baris nonaktif di v1, tidak dipindah'));

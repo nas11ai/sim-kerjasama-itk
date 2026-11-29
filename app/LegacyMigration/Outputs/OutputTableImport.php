@@ -45,7 +45,9 @@ final class OutputTableImport
     {
         $table = $this->mapper->table();
         $mapper = $this->mapper;
-        $mapper instanceof HasChildFiles && $this->children = ChildFiles::load($this->context, $mapper->fileTable(), $mapper->fileParentColumn());
+        if ($mapper instanceof HasChildFiles) {
+            $this->children = ChildFiles::load($this->context, MigrateResearchOutputs::NAME, $mapper->fileTable(), $mapper->fileParentColumn());
+        }
         $total = 0;
         foreach ($this->context->source->table($table)->orderBy('id')->get()->chunk(ChunkedCopy::BATCH) as $chunk) {
             $originals = array_values(array_map(static fn (object $raw): LegacyRow => LegacyRow::of($table, $raw), $chunk->all()));
@@ -104,7 +106,9 @@ final class OutputTableImport
         $this->files += count($files);
         $column = $this->mapper->fileColumn() ?? ChildFiles::COLUMN;
         foreach ($files as $index => $file) {
-            $this->outputFiles->attach($file, $column, $outputId, $index + 1) && $this->attached++;
+            if ($this->outputFiles->attach($file, $column, $outputId, $index + 1)) {
+                $this->attached++;
+            }
         }
     }
 

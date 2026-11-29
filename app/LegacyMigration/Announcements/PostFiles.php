@@ -5,7 +5,6 @@ namespace App\LegacyMigration\Announcements;
 use App\LegacyMigration\Files\DocumentRule;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
-use App\LegacyMigration\Steps\MigrateAnnouncements;
 use App\Services\Announcement\AnnouncementFileStore;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -18,10 +17,10 @@ final class PostFiles
 {
     private const PREFIX = 'announcements/legacy/';
 
-    public static function attach(MigrationContext $c, LegacyRow $file, int $announcementId, int $n): bool
+    public static function attach(MigrationContext $c, string $step, LegacyRow $file, int $announcementId, int $n): bool
     {
         $files = $c->files->onDisk(AnnouncementFileStore::DISK, self::PREFIX);
-        $imported = $files->importFile(MigrateAnnouncements::NAME, $file, 'file_path', new DocumentRule);
+        $imported = $files->importFile($step, $file, 'file_path', new DocumentRule);
         if ($imported === null) {
             return false;
         }

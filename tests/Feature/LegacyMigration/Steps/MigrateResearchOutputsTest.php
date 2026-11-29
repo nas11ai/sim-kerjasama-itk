@@ -349,6 +349,29 @@ it('reports child files of unmigrated parents', function () {
         ->and(DB::table('research_output_files')->count())->toBe(0);
 });
 
+it('[B36] passes child file rows through the skip and fix rules', function () {
+    migrateResearchOutputsFixture();
+    putLegacy('private/hki/a.pdf', 'aa');
+    putLegacy('private/hki/b.pdf', 'bbb');
+    putLegacy('private/hki/c.pdf', 'c');
+    migrateResearchOutputsIp(1);
+    legacyInsert('intellectual_property_files', [
+        ['id' => 1, 'intellectual_property_id' => 1, 'file_path' => 'private/hki/a.pdf'],
+        ['id' => 2, 'intellectual_property_id' => 1, 'file_path' => 'private/hki/b.pdf'],
+        ['id' => 3, 'intellectual_property_id' => 1, 'file_path' => 'private/hki/c.pdf'],
+    ]);
+    $context = legacyContext(rules: RuleBook::fromArray([
+        'skip' => ['intellectual_property_files' => [2 => 'uji']],
+        'fix' => ['intellectual_property_files' => [3 => ['file_path' => null]]],
+    ]));
+
+    (new MigrateResearchOutputs)->run($context);
+
+    expect(DB::table('research_output_files')->pluck('size')->all())->toBe([2])
+        ->and(array_map(static fn ($f) => $f->reference(), $context->report->findingsOf(FindingCode::SkippedByRule)))->toBe(['intellectual_property_files#2'])
+        ->and($context->report->findingsOf(FindingCode::MissingFile))->toBe([]);
+});
+
 it('shows a migrated output with empty required keys', function () {
     $this->seed(PermissionSeeder::class);
     $this->seed(OutputTypeDefinitionSeeder::class);
