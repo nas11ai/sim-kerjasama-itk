@@ -10,8 +10,9 @@ use Lorisleiva\Actions\Concerns\AsAction;
 
 /**
  * BR-FE-35 — teks pertanyaan dan label opsi Form sebuah pengajuan saat ini. Opsi yang sudah
- * dihapus ikut, karena jawaban lama masih menunjuk id-nya (BR-FE-24); field pemilih kolom
- * tidak punya jawaban, jadi tidak ikut (BR-SCH-09).
+ * dihapus ikut, karena jawaban lama masih menunjuk id-nya (BR-FE-24). Field pemilih kolom tidak
+ * ikut: jawabannya hanya catatan masukan wizard, nilai yang berlaku dibaca dari kolom
+ * `scheme_id` / `trl_id` (BR-SCH-09, ADR 0021).
  *
  * @phpstan-type FieldLabel array{form_field_id: int, type: string, label: string, options: list<array{id: int, label: string}>}
  *

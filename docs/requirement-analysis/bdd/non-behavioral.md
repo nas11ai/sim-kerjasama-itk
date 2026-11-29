@@ -13,7 +13,7 @@ Kriteria dan alasan lengkap: `docs/design/bdd-gherkin-baseline.md` §6.
 | BR-BUD-07 | Grand total selalu computed, tak ada kolom | `ModelSchemaDriftTest` |
 | BR-REV-13 | `ReviewSummary.status` hanya `open`/`resolved` | Tipe enum + schema drift |
 | BR-SCH-06 | Menambah rule ke JSONB tanpa migration | Sifat kolom JSONB — tidak ada yang bisa gagal |
-| BR-SCH-09 | `scheme_selector` menulis ke kolom, bukan EAV | ADR 0005 + schema drift |
+| BR-SCH-09 | `scheme_selector` menulis ke kolom; kolom satu-satunya sumber kebenaran | ADR 0005, ADR 0021 + schema drift |
 | BR-RPT-01 | Reporting read-only | Review arsitektur |
 | BR-RPT-06 | Statistik live query, tanpa cache | Keputusan arsitektur |
 | BR-NOT-05 | Unread count di-cache | Implementation detail |

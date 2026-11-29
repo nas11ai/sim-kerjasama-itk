@@ -1,6 +1,6 @@
 # 0005 — `scheme_selector` menulis ke kolom, bukan EAV
 
-**Status:** Diterima
+**Status:** Diterima (diubah [ADR 0021](0021-jawaban-pemilih-kolom-catatan-masukan.md): jawaban pemilih boleh tersimpan sebagai catatan masukan; kolom tetap sumber kebenaran)
 **Tanggal:** 2026-08-16
 **Membatalkan:** pernyataan di `docs/requirement-analysis/ddd/supporting/04_scheme.md`
 bahwa "Scheme ID tidak disimpan di `form_submissions` — hanya di
