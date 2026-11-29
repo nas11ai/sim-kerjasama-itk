@@ -6,6 +6,7 @@
 
 use App\Actions\ResearchOutput\SaveResearchOutput;
 use App\Data\Request\ResearchOutputInput;
+use App\Enums\SubmissionKind;
 use App\Models\FormSubmission;
 use App\Models\OutputTypeDefinition;
 use App\Models\ResearchMember;
@@ -82,7 +83,7 @@ it('[RO-OUTPUT-03] tipe PKS hanya ditawarkan untuk Pengabdian', function () {
 
     expect($codes($fx['submission']))->not->toContain('pks');
 
-    $type = SubmissionType::firstOrCreate(['name' => 'CommunityService']);
+    $type = SubmissionType::firstOrCreate(['name' => 'Pengabdian'], ['kind' => SubmissionKind::CommunityService]);
     $fx['submission']->update(['scheme_id' => Scheme::factory()->create(['submission_type_id' => $type->id])->id]);
 
     expect($codes($fx['submission']->fresh()))->toContain('pks');

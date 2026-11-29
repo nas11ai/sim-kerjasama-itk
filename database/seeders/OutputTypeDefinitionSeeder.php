@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\SubmissionKind;
 use App\Models\OutputTypeDefinition;
 use Illuminate\Database\Seeder;
 
@@ -31,7 +32,7 @@ class OutputTypeDefinitionSeeder extends Seeder
     }
 
     /**
-     * @return array<string, array{name: string, fields: list<array<string, mixed>>, requires_files?: bool, submission_type?: string}>
+     * @return array<string, array{name: string, fields: list<array<string, mixed>>, requires_files?: bool, submission_type?: SubmissionKind}>
      */
     public static function definitions(): array
     {
@@ -79,7 +80,7 @@ class OutputTypeDefinitionSeeder extends Seeder
                 self::field('description', 'Deskripsi', 'textarea'),
             ]],
             // BR-RO-02 — perjanjian kerja sama adalah luaran pengabdian.
-            'pks' => ['name' => 'PKS — Perjanjian Kerja Sama', 'submission_type' => 'CommunityService', 'fields' => [
+            'pks' => ['name' => 'PKS (Perjanjian Kerja Sama)', 'submission_type' => SubmissionKind::CommunityService, 'fields' => [
                 self::field('title', 'Judul Kerja Sama', required: true),
                 self::field('involved_parties', 'Pihak Terlibat', required: true),
                 self::field('start_date', 'Tanggal Mulai', 'date', true),

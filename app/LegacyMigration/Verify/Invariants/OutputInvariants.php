@@ -65,17 +65,18 @@ final class OutputInvariants implements VerifyCheck
     }
 
     /**
-     * BR-RO-02 — tipe yang dibatasi ke satu jenis pengajuan; v1 mengizinkan PKS pada Penelitian (B32).
+     * BR-RO-02 — tipe yang dibatasi ke satu golongan jenis pengajuan; v1 mengizinkan PKS pada Penelitian
+     * (keputusan pemilik P15: diterima sebagai riwayat).
      */
     private function submissionType(InvariantFindings $findings, ResearchOutput $output, OutputTypeDefinition $definition): void
     {
         $restricted = $definition->submission_type;
-        $actual = $output->formSubmission->submissionType()?->name;
+        $actual = $output->formSubmission->submissionType()?->kind;
         if ($restricted === null || $restricted === $actual) {
             return;
         }
-        $type = $actual ?? 'tanpa jenis';
-        $findings->accepted(self::TABLE, $output->id, "BR-RO-02: {$output->output_type} hanya untuk {$restricted}, pengajuan berjenis {$type} (B32)");
+        $type = $actual?->label() ?? 'tanpa golongan';
+        $findings->accepted(self::TABLE, $output->id, "BR-RO-02: {$output->output_type} hanya untuk {$restricted->label()}, pengajuan bergolongan {$type} (P15)");
     }
 
     /**

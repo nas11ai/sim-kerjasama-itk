@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\SubmissionKind;
 use App\LegacyMigration\IdMap;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
@@ -13,9 +14,10 @@ use App\States\Submission\UnderReview;
 use Database\Seeders\ReferenceDataSeeder;
 use Illuminate\Support\Facades\DB;
 
-function outputInvariantsSubmission(int $legacyId, string $status = Approved::class, string $type = 'Research'): FormSubmission
+function outputInvariantsSubmission(int $legacyId, string $status = Approved::class, SubmissionKind $kind = SubmissionKind::Research): FormSubmission
 {
-    $scheme = Scheme::factory()->create(['submission_type_id' => SubmissionType::query()->firstOrCreate(['name' => $type], ['is_active' => true])->id]);
+    $type = SubmissionType::query()->firstOrCreate(['name' => $kind->label()], ['kind' => $kind, 'is_active' => true]);
+    $scheme = Scheme::factory()->create(['submission_type_id' => $type->id]);
 
     return FormSubmission::factory()->create(['legacy_id' => $legacyId, 'status' => $status, 'is_submitted' => true, 'scheme_id' => $scheme->id]);
 }
@@ -91,13 +93,13 @@ it('[BR-RO-09] accepts a blank key only without a v1 source or with an invalid_v
     ]);
 });
 
-it('accepts a pks on a research submission as B32', function () {
+it('accepts a pks on a research submission as P15', function () {
     $pks = ['title' => 'Kerja sama', 'involved_parties' => 'Mitra', 'start_date' => '2024-01-02', 'end_date' => null, 'description' => null];
     $research = outputInvariantsOutput(outputInvariantsSubmission(71), 'pks', $pks);
-    outputInvariantsOutput(outputInvariantsSubmission(72, type: 'CommunityService'), 'pks', $pks);
+    outputInvariantsOutput(outputInvariantsSubmission(72, kind: SubmissionKind::CommunityService), 'pks', $pks);
 
     expect(verifyLines(legacyVerify(app(OutputInvariants::class)), FindingCode::AcceptedException))->toBe([
-        "research_outputs#{$research}: BR-RO-02: pks hanya untuk CommunityService, pengajuan berjenis Research (B32)",
+        "research_outputs#{$research}: BR-RO-02: pks hanya untuk Pengabdian kepada Masyarakat, pengajuan bergolongan Penelitian (P15)",
     ]);
 });
 

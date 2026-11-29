@@ -11,6 +11,7 @@ use App\Data\Request\PhaseStructureInput;
 use App\Data\Request\ReviewFormFieldInput;
 use App\Data\Request\StepEvaluationFormInput;
 use App\Enums\DeadlineType;
+use App\Enums\SubmissionKind;
 use App\Enums\VerificationStatus;
 use App\Models\FieldType;
 use App\Models\Form;
@@ -118,7 +119,7 @@ class EndToEndFlowSeeder extends Seeder
     private function scheme(): Scheme
     {
         $schemeType = SchemeType::firstOrCreate(['name' => 'Penelitian Dasar']);
-        $submissionType = SubmissionType::firstOrCreate(['name' => 'Penelitian']);
+        $submissionType = SubmissionType::updateOrCreate(['name' => 'Penelitian'], ['kind' => SubmissionKind::Research]);
 
         return Scheme::firstOrCreate(
             ['code' => 'DIPA-2026'],

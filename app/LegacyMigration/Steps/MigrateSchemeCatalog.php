@@ -2,6 +2,7 @@
 
 namespace App\LegacyMigration\Steps;
 
+use App\Enums\SubmissionKind;
 use App\LegacyMigration\Exceptions\MissingSchemeLimits;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
@@ -13,6 +14,7 @@ use App\LegacyMigration\RuleSkip;
 use App\LegacyMigration\SchemeLimits;
 use App\LegacyMigration\Schemes\AllowedLevels;
 use App\LegacyMigration\Schemes\DerivedSchemeLimits;
+use App\LegacyMigration\Schemes\SubmissionKinds;
 use App\LegacyMigration\Step;
 use Illuminate\Support\Facades\DB;
 
@@ -34,7 +36,7 @@ final class MigrateSchemeCatalog implements Step
 
     public function run(MigrationContext $context): void
     {
-        $this->migrateTypes($context, 'submission_types');
+        $this->migrateSubmissionTypes($context);
         $this->migrateTypes($context, 'scheme_types');
         $this->migrateSchemes($context);
         (new AllowedLevels(self::NAME))->migrate($context);
@@ -56,6 +58,45 @@ final class MigrateSchemeCatalog implements Step
                 'updated_at' => $row->utcDateTime('updated_at'),
             ]),
         );
+    }
+
+    /**
+     * Seperti migrateTypes(), ditambah golongan dari nama v1 (B32, BR-RO-02). Jenis v2 bernama sama yang belum
+     * bergolongan dilengkapi; golongan yang sudah ada tidak ditimpa.
+     */
+    private function migrateSubmissionTypes(MigrationContext $context): void
+    {
+        $table = 'submission_types';
+        (new NameMatchedReferences($context, self::NAME))->map(
+            $table,
+            $table,
+            function (string $name, LegacyRow $row) use ($context, $table): ?int {
+                $id = $this->findByName($table, $name);
+                if ($id !== null) {
+                    DB::table($table)->where('id', $id)->whereNull('kind')->update(['kind' => $this->kindOf($context, $name, $row)?->value]);
+                }
+
+                return $id;
+            },
+            fn (string $name, LegacyRow $row): int => DB::table($table)->insertGetId([
+                'name' => $name,
+                'kind' => $this->kindOf($context, $name, $row)?->value,
+                'is_active' => true,
+                'created_at' => $row->utcDateTime('created_at'),
+                'updated_at' => $row->utcDateTime('updated_at'),
+            ]),
+        );
+    }
+
+    private function kindOf(MigrationContext $context, string $name, LegacyRow $row): ?SubmissionKind
+    {
+        $kind = SubmissionKinds::fromV1Name($name);
+        if ($kind === null) {
+            $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'submission_types', $row->id(),
+                'golongan jenis pengajuan tidak terbaca dari namanya: dibiarkan kosong, tipe luaran yang dibatasi golongan (PKS) tidak ditawarkan'));
+        }
+
+        return $kind;
     }
 
     private function migrateSchemes(MigrationContext $context): void

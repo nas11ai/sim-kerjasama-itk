@@ -28,6 +28,7 @@ use App\Data\Request\SchemeInput;
 use App\Data\Request\StepEvaluationFormInput;
 use App\Data\Request\SubmissionPeriodInput;
 use App\Enums\DeadlineType;
+use App\Enums\SubmissionKind;
 use App\Models\FieldType;
 use App\Models\Form;
 use App\Models\FormAccessControl;
@@ -155,8 +156,8 @@ final class QaCatalog
     private static function schemes(array $trls): array
     {
         $rules = ['min_reviewer_count' => 2, 'max_reviewer_workload' => 10, 'max_student_members' => 3];
-        $penelitian = SubmissionType::firstOrCreate(['name' => 'Penelitian'])->id;
-        $pengabdian = SubmissionType::firstOrCreate(['name' => 'Pengabdian kepada Masyarakat'])->id;
+        $penelitian = SubmissionType::updateOrCreate(['name' => 'Penelitian'], ['kind' => SubmissionKind::Research])->id;
+        $pengabdian = SubmissionType::updateOrCreate(['name' => 'Pengabdian kepada Masyarakat'], ['kind' => SubmissionKind::CommunityService])->id;
         $trlIds = fn (int $from, int $to): array => array_values(array_map(
             fn (TechnologyReadinessLevel $trl): int => $trl->id,
             array_filter($trls, fn (TechnologyReadinessLevel $trl): bool => $trl->level >= $from && $trl->level <= $to),

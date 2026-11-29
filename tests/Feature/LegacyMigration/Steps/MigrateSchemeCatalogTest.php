@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\SubmissionKind;
 use App\LegacyMigration\Exceptions\InvalidLegacyValue;
 use App\LegacyMigration\Exceptions\MissingReferenceData;
 use App\LegacyMigration\Exceptions\MissingSchemeLimits;
@@ -9,6 +10,7 @@ use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\SchemeLimits;
 use App\LegacyMigration\Steps\MigrateSchemeCatalog;
 use App\Models\Scheme;
+use App\Models\SubmissionType;
 use Database\Seeders\TechnologyReadinessLevelSeeder;
 use Illuminate\Support\Facades\DB;
 
@@ -38,7 +40,7 @@ beforeEach(function () {
         'submission_types', 'scheme_types', 'schemes', 'scheme_level_of_technology_readinesses',
         'level_of_technology_readinesses', 'submissions', 'submission_categories', 'scheme_submission_categories',
     );
-    legacyInsert('submission_types', [['id' => 1, 'nama' => ' Baru ', 'created_at' => '2024-01-01 00:00:00', 'updated_at' => '2024-01-01 00:00:00']]);
+    legacyInsert('submission_types', [['id' => 1, 'nama' => ' Penelitian Kemitraan ', 'created_at' => '2024-01-01 00:00:00', 'updated_at' => '2024-01-01 00:00:00']]);
     legacyInsert('scheme_types', [['id' => 3, 'nama' => 'Penelitian', 'created_at' => '2024-01-01 00:00:00', 'updated_at' => '2024-01-01 00:00:00']]);
 });
 
@@ -69,7 +71,22 @@ it('reuses submission and scheme types by name', function () {
 
     expect($context->ids->require('scheme_types', 3, 'scheme_types'))->toBe($existing)
         ->and(DB::table('scheme_types')->where('name', 'Penelitian')->count())->toBe(1)
-        ->and(DB::table('submission_types')->where('name', 'Baru')->where('is_active', true)->count())->toBe(1);
+        ->and(DB::table('submission_types')->where('name', 'Penelitian Kemitraan')->where('is_active', true)->count())->toBe(1);
+});
+
+it('[B32] gives each v1 submission type the kind its name starts with and reports an unreadable one', function () {
+    legacyInsert('submission_types', [
+        ['id' => 2, 'nama' => 'Pengmas Kemitraan 2026'],
+        ['id' => 3, 'nama' => 'BIMA'],
+        ['id' => 4, 'nama' => 'Riset Pascasarjana'],
+    ]);
+    DB::table('submission_types')->insert(['name' => 'Pengmas Kemitraan 2026', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+
+    $context = runCatalog();
+
+    $kind = fn (int $v1): ?SubmissionKind => SubmissionType::findOrFail($context->ids->require('submission_types', $v1, 'submission_types'))->kind;
+    expect([$kind(1), $kind(2), $kind(3), $kind(4)])->toBe([SubmissionKind::Research, SubmissionKind::CommunityService, null, SubmissionKind::Research])
+        ->and(array_map(static fn ($f) => [$f->sourceTable, $f->sourceId], $context->report->findingsOf(FindingCode::DerivedValue)))->toBe([['submission_types', 3]]);
 });
 
 it('keeps null type references null', function () {
