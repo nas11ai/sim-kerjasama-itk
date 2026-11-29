@@ -76,3 +76,20 @@ it('lists at most 25 samples', function () {
     expect($lines)->toHaveCount(25)
         ->and($lines[24])->toEndWith('jenis Jenis 25, approved, v1 #25');
 });
+
+it('keeps a slot for each extra sample when the pairs alone fill the list', function () {
+    $submissions = [];
+    foreach (range(1, 27) as $n) {
+        $submissions[$n] = ownerSamplesSubmission($n, sprintf('Jenis %02d', $n));
+    }
+    DB::table('research_outputs')->insert([
+        'form_submission_id' => $submissions[27]->id, 'output_type' => 'article', 'metadata' => '{}', 'created_by' => $submissions[27]->submitted_by,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    $lines = ownerSamplesLines();
+
+    expect($lines)->toHaveCount(25)
+        ->and($lines[23])->toEndWith('jenis Jenis 24, approved, v1 #24')
+        ->and($lines[24])->toEndWith('jenis Jenis 27, approved, v1 #27 (punya luaran)');
+});

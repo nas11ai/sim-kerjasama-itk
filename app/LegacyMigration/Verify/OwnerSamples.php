@@ -26,11 +26,14 @@ final class OwnerSamples implements VerifyCheck
     public function run(VerifyContext $c): void
     {
         $parents = self::parents();
+        $extras = self::extras();
+        $found = count(array_filter($extras, static fn (array $ids): bool => self::firstUnchosen($parents, $ids, []) !== null));
         $chosen = [];
-        foreach (self::pairs($parents) as $parent) {
+        // Pasangan dipangkas lebih dulu supaya setiap contoh tambahan yang ada tetap mendapat tempat.
+        foreach (array_slice(self::pairs($parents), 0, self::LIMIT - $found) as $parent) {
             $chosen[$parent['id']] = self::detail($parent);
         }
-        foreach (self::extras() as $suffix => $ids) {
+        foreach ($extras as $suffix => $ids) {
             $parent = self::firstUnchosen($parents, $ids, $chosen);
             if ($parent !== null) {
                 $chosen[$parent['id']] = self::detail($parent)." ({$suffix})";
