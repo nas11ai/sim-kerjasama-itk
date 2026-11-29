@@ -16,7 +16,8 @@ function migrateResearchOutputsTables(): void
     legacyFixture('submissions', 'publication_histories', 'articles', 'meeting_histories', 'books', 'pks', 'journal_types', 'meeting_types',
         'intellectual_properties', 'intellectual_property_files', 'intellectual_property_types', 'prototypes', 'prototype_files', 'prototype_types');
     legacyInsert('submissions', [['id' => 10, 'user_profile_id' => 1], ['id' => 11, 'user_profile_id' => 1]]);
-    legacyInsert('journal_types', [['id' => 1, 'nama' => 'Internasional'], ['id' => 2, 'nama' => ' Nasional '], ['id' => 3, 'nama' => 'Lainnya']]);
+    // Nama jenis jurnal seperti di dump v1.
+    legacyInsert('journal_types', [['id' => 1, 'nama' => 'Jurnal Internasional'], ['id' => 2, 'nama' => ' Jurnal Nasional '], ['id' => 3, 'nama' => 'Lainnya']]);
     legacyInsert('meeting_types', [['id' => 1, 'nama' => 'Seminar']]);
     legacyInsert('intellectual_property_types', array_map(
         static fn (int $id, string $nama): array => ['id' => $id, 'nama' => $nama],
@@ -197,6 +198,16 @@ it('honours a skip rule', function () {
 
     expect(ids($context->report, FindingCode::SkippedByRule))->toBe([5])
         ->and(DB::table('research_outputs')->count())->toBe(0);
+});
+
+it('maps the national journal type of the dump', function () {
+    migrateResearchOutputsFixture();
+    migrateResearchOutputsPublication(['journal_type_id' => 2, 'file_path_bukti' => null]);
+
+    $context = migrateResearchOutputsRun();
+
+    expect(json_decode((string) DB::table('research_outputs')->value('metadata'), true)['journal_type'])->toBe('national')
+        ->and(array_map(static fn ($finding): string => $finding->detail, $context->report->findingsOf(FindingCode::InvalidValue)))->not->toContain('journal_type_id: dikosongkan');
 });
 
 it('empties an unknown journal type and reports it', function () {

@@ -12,7 +12,8 @@ use App\LegacyMigration\Outputs\OutputReader;
  */
 final class PublicationMapper implements OutputMapper
 {
-    private const JOURNAL_TYPES = ['Internasional' => 'international', 'Nasional' => 'national'];
+    // Nama seperti di dump v1 (keputusan builder MIG-5 butir 3).
+    private const JOURNAL_TYPES = ['Jurnal Internasional' => 'international', 'Jurnal Nasional' => 'national'];
 
     /**
      * @param  array<int, string>  $journalTypes  id journal_types v1 => nama (sudah di-trim)
