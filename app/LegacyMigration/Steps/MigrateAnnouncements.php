@@ -101,8 +101,9 @@ final class MigrateAnnouncements implements Step
     private function attach(MigrationContext $context, int $announcementId, array $active): int
     {
         $n = 0;
+        $files = new PostFiles($context, self::NAME);
         foreach ($active as $file) {
-            if (PostFiles::attach($context, self::NAME, $file, $announcementId, $n + 1)) {
+            if ($files->attach($file, $announcementId, $n + 1)) {
                 $n++;
             }
         }

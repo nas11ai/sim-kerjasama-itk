@@ -11,9 +11,8 @@ use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\PeriodDates;
 use App\LegacyMigration\Periods\LinkedTypes;
-use App\LegacyMigration\Periods\PeriodCalendar;
-use App\LegacyMigration\Periods\PeriodDateOrder;
 use App\LegacyMigration\Periods\PeriodNames;
+use App\LegacyMigration\Periods\PeriodSchedule;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\RowCount;
@@ -24,8 +23,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Periode v1 beserta tanggal dan tautan ke tahap Form v1 (desain §6.8, keputusan builder 6 dan 7).
- * Periode aktif memakai tanggal berkas pemilik bila diisi; selain itu, dan untuk periode yang sudah berakhir, kalender
- * diturunkan dari v1 (PeriodCalendar, BR-FE-25, keputusan pemilik P9) dan periode aktif dilaporkan.
+ * Kalendernya dari PeriodSchedule: berkas pemilik bila diisi, selain itu turunan v1 yang dilaporkan.
  * Semua periode diperiksa dulu supaya pemilik mendapat daftar tanggal yang kurang sekali jalan.
  */
 final class MigratePeriods implements Step
@@ -111,70 +109,15 @@ final class MigratePeriods implements Step
         }
         $forms = $this->formsOf($context, $row->id(), $types);
         $cycles = max([0, ...array_map(static fn (FormV1 $form): int => count($form->monev), $forms)]);
-        $absent = $this->absentDates($row, $close, $cycles);
+        $schedule = new PeriodSchedule($row, $close, $cycles, $this->dates);
+        foreach ($schedule->derivations() as $detail) {
+            $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'submission_periods', $row->id(), $detail));
+        }
+        $absent = $schedule->absent();
         $open = $row->localDateTime('open_time') ?? $row->utcDateTime('created_at') ?? $close;
-        if ($this->acceptsOutputs($row) && (!$this->isActive($row, $close) || !$this->dates->provided($row->id()))) {
-            $until = PeriodCalendar::followUpUntil()->format('Y-m-d H:i');
-            $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'submission_periods', $row->id(),
-                "can_update_luaran di v1: laporan monev dan unggah luaran terbuka sampai {$until} WITA (v1 tanpa tenggat); tutup atau geser lewat Perpanjang Periode"));
-        }
-        if ($this->derivesActive($row, $close)) {
-            $end = $this->endOf($row, $close)->format('Y-m-d H:i');
-            $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'submission_periods', $row->id(),
-                "periode aktif tanpa tanggal pemilik: setiap langkah sesudah pengiriman terbuka sampai akhir periode v1 ({$end} WITA); geser lewat Perpanjang Periode bila perlu"));
-        }
 
         return ['row' => $row, 'open' => $open, 'close' => $close, 'forms' => $forms, 'absent' => $absent,
-            'dates' => $absent === [] ? $this->datesOf($row, $close, $cycles) : []];
-    }
-
-    /**
-     * Aktif = penutupan terakhir masih di depan; jam dinding Makassar dibandingkan sebagai instan, bukan sebagai tanggal.
-     */
-    private function isActive(LegacyRow $row, CarbonImmutable $close): bool
-    {
-        return $this->endOf($row, $close)->isFuture();
-    }
-
-    /**
-     * v1 menerima luaran dan laporan monev periode ini tanpa tenggat. Null di fixture lama = tidak.
-     */
-    private function acceptsOutputs(LegacyRow $row): bool
-    {
-        return $row->has('can_update_luaran') && ($row->nullableInt('can_update_luaran') ?? 0) === 1;
-    }
-
-    private function derivesActive(LegacyRow $row, CarbonImmutable $close): bool
-    {
-        return $this->isActive($row, $close) && !$this->dates->provided($row->id());
-    }
-
-    private function endOf(LegacyRow $row, CarbonImmutable $close): CarbonImmutable
-    {
-        return $row->localDateTime('last_progress_time') ?? $close;
-    }
-
-    /**
-     * @return list<string> kunci berkas pemilik yang belum diisi; kosong bila kalendernya diturunkan dari v1
-     */
-    private function absentDates(LegacyRow $row, CarbonImmutable $close, int $cycles): array
-    {
-        return $this->isActive($row, $close) && $this->dates->provided($row->id()) ? $this->dates->missing($row->id(), $cycles) : [];
-    }
-
-    /**
-     * @return list<array{type: DeadlineType, cycle: ?int, at: CarbonImmutable}>
-     */
-    private function datesOf(LegacyRow $row, CarbonImmutable $close, int $cycles): array
-    {
-        if (!$this->isActive($row, $close) || !$this->dates->provided($row->id())) {
-            return PeriodCalendar::fromV1($close, $this->endOf($row, $close), $cycles, $this->acceptsOutputs($row) ? PeriodCalendar::followUpUntil() : null);
-        }
-
-        $owner = $this->dates->dates($row->id(), $cycles);
-        PeriodDateOrder::afterClose($row->id(), $close, $owner);
-
-        return [['type' => DeadlineType::Submit, 'cycle' => null, 'at' => $close], ...$owner];
+            'dates' => $absent === [] ? $schedule->dates() : []];
     }
 
     /**

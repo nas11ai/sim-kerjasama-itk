@@ -13,8 +13,6 @@ use Illuminate\Support\Facades\DB;
 /**
  * Komponen RAB v1 dipetakan ke budget_components menurut nama; yang belum ada dibuat.
  * Seeder v2 memang memakai nama lain, jadi pembuatan di sini bukan temuan.
- * Keputusan pemilik P3: set v1 dipakai pengajuan lama, jadi komponen bawaan seeder yang tidak dipakai v1
- * dinonaktifkan (bukan dihapus), supaya peneliti tidak melihat dua set. Hanya bila v1 punya komponen aktif.
  */
 final class MigrateBudgetComponents implements Step
 {
@@ -45,6 +43,10 @@ final class MigrateBudgetComponents implements Step
         $this->retireUnusedSeeded($context);
     }
 
+    /**
+     * Keputusan pemilik P3: set v1 dipakai pengajuan lama, jadi komponen seeder yang tidak dipakai v1 dinonaktifkan
+     * (bukan dihapus) supaya peneliti tidak melihat dua set. Hanya bila v1 punya komponen aktif.
+     */
     private function retireUnusedSeeded(MigrationContext $context): void
     {
         if (!$this->v1HasActiveComponent($context)) {

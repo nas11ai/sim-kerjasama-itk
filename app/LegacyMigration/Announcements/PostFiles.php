@@ -17,10 +17,12 @@ final class PostFiles
 {
     private const PREFIX = 'announcements/legacy/';
 
-    public static function attach(MigrationContext $c, string $step, LegacyRow $file, int $announcementId, int $n): bool
+    public function __construct(private readonly MigrationContext $context, private readonly string $step) {}
+
+    public function attach(LegacyRow $file, int $announcementId, int $n): bool
     {
-        $files = $c->files->onDisk(AnnouncementFileStore::DISK, self::PREFIX);
-        $imported = $files->importFile($step, $file, 'file_path', new DocumentRule);
+        $files = $this->context->files->onDisk(AnnouncementFileStore::DISK, self::PREFIX);
+        $imported = $files->importFile($this->step, $file, 'file_path', new DocumentRule);
         if ($imported === null) {
             return false;
         }

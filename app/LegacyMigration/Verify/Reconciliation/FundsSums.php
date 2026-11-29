@@ -11,9 +11,7 @@ use InvalidArgumentException;
 
 /**
  * Jumlah dana per periode v1 di kedua sisi, hanya atas pengajuan v1 yang ber-legacy_id di v2. Semua jumlah
- * dikelompokkan per id periode v1: sisi v1 menurut kolom periodenya, sisi v2 menurut MigratedParents. Sisi v1 dibaca
- * sesudah `fix` berkas aturan, sama dengan langkah pengajuan dan rab (B37); baris dibaca utuh karena `from` boleh
- * menunjuk kolom mana pun.
+ * dikelompokkan per id periode v1: sisi v1 menurut kolom periodenya, sisi v2 menurut MigratedParents.
  */
 final readonly class FundsSums
 {
@@ -33,6 +31,8 @@ final readonly class FundsSums
     public static function load(VerifyContext $c, array $parents): self
     {
         $submissions = [];
+        // B37 — sisi v1 sesudah `fix` berkas aturan, sama dengan langkah pengajuan dan rab; baris dibaca utuh karena
+        // `from` boleh menunjuk kolom mana pun.
         foreach ($c->source->table('submissions')->orderBy('id')->get() as $raw) {
             $row = $c->rules->apply(LegacyRow::of('submissions', $raw));
             if (!isset($parents[$row->id()])) {

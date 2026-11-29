@@ -8,9 +8,7 @@ use Carbon\CarbonImmutable;
 
 /**
  * BR-FE-25 — kalender periode v1 tanpa tanggal pemilik: periode yang sudah berakhir, dan periode aktif yang tidak
- * diisi di database/legacy/period_dates.php (keputusan pemilik P9). v1 menggerbangi pengiriman (close_time) dan akhir
- * periode (last_progress_time); periode ber-can_update_luaran tetap menerima laporan monev dan luaran sesudah akhirnya
- * (data v1 periode 2024 dan 2025), jadi kedua langkah itu dibuka sampai followUpUntil().
+ * diisi di database/legacy/period_dates.php (keputusan pemilik P9). v1 hanya menggerbangi close_time dan last_progress_time.
  */
 final class PeriodCalendar
 {
@@ -23,7 +21,8 @@ final class PeriodCalendar
     public static function fromV1(CarbonImmutable $close, CarbonImmutable $lastProgress, int $cycles, ?CarbonImmutable $followUpUntil = null): array
     {
         $end = $lastProgress->greaterThan($close) ? $lastProgress : $close;
-        // Pekerjaan lanjutan (laporan monev, unggah luaran) periode ber-can_update_luaran: v1 tanpa tenggat.
+        // P16 — periode ber-can_update_luaran menerima laporan monev dan luaran sesudah akhirnya (data v1 periode
+        // 2024 dan 2025), tetapi tidak evaluasi proposal maupun revisi.
         $followUp = $followUpUntil !== null && $followUpUntil->greaterThan($end) ? $followUpUntil : $end;
 
         $dates = [

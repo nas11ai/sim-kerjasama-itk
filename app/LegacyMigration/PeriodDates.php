@@ -4,6 +4,7 @@ namespace App\LegacyMigration;
 
 use App\Enums\DeadlineType;
 use App\LegacyMigration\Exceptions\InvalidRule;
+use App\LegacyMigration\Periods\OwnerDate;
 use App\LegacyMigration\Periods\PeriodDateOrder;
 use Carbon\CarbonImmutable;
 
@@ -139,7 +140,7 @@ final readonly class PeriodDates
             if (!isset(self::SINGLE[$key])) {
                 throw InvalidRule::at('submission_periods', $id, (string) $key, 'kunci tidak dikenal');
             }
-            $flat[$key] = self::instant($id, $key, $value);
+            $flat[$key] = OwnerDate::parse($id, (string) $key, $value);
         }
 
         return $flat;
@@ -176,29 +177,9 @@ final readonly class PeriodDates
             if (!isset(self::CYCLE[$field])) {
                 throw InvalidRule::at('submission_periods', $id, "{$label}.{$field}", 'kunci tidak dikenal');
             }
-            $flat["{$label}.{$field}"] = self::instant($id, "{$label}.{$field}", $value);
+            $flat["{$label}.{$field}"] = OwnerDate::parse($id, "{$label}.{$field}", $value);
         }
 
         return $flat;
-    }
-
-    private static function instant(int $id, int|string $key, RuleValue $value): ?CarbonImmutable
-    {
-        if ($value->isNull()) {
-            return null;
-        }
-
-        $text = $value->string() ?? '';
-        // Pola ketat dulu: createFromFormat melempar pada teks yang tidak cocok.
-        if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $text) !== 1 || !CarbonImmutable::canBeCreatedFromFormat($text, 'Y-m-d H:i')) {
-            throw InvalidRule::at('submission_periods', $id, (string) $key, 'harus "YYYY-MM-DD HH:MM"');
-        }
-        $at = CarbonImmutable::parse($text, LegacyRow::LOCAL_ZONE);
-        // Round trip menolak tanggal yang digulung ('2026-02-31').
-        if ($at->format('Y-m-d H:i') !== $text) {
-            throw InvalidRule::at('submission_periods', $id, (string) $key, 'harus "YYYY-MM-DD HH:MM"');
-        }
-
-        return $at;
     }
 }

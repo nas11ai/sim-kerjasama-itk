@@ -9,10 +9,6 @@ use Throwable;
 /**
  * Menjalankan setiap pemeriksaan berurutan. Pemeriksaan yang melempar dicatat sebagai kegagalan atas namanya,
  * lalu pemeriksaan berikutnya tetap jalan supaya satu laporan memuat semuanya.
- *
- * B38 — tiap pemeriksaan di transaksinya sendiri: galat SQL satu pemeriksaan tidak membatalkan transaksi pemeriksaan
- * berikutnya (di dalam transaksi luar, misalnya test, ini menjadi savepoint). Di tingkat atas transaksinya READ ONLY:
- * legacy:verify tidak pernah menulis database.
  */
 final readonly class Verifier
 {
@@ -22,6 +18,8 @@ final readonly class Verifier
     {
         foreach ($this->checks->all() as $check) {
             try {
+                // B38 — galat SQL satu pemeriksaan tidak membatalkan transaksi berikutnya (di dalam transaksi luar,
+                // misalnya test, ini savepoint). Di tingkat atas READ ONLY: legacy:verify tidak pernah menulis database.
                 DB::transaction(static function () use ($check, $c): void {
                     if (DB::transactionLevel() === 1) {
                         DB::statement('SET TRANSACTION READ ONLY');
