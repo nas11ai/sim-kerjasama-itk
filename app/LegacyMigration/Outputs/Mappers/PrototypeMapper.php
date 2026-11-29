@@ -13,6 +13,8 @@ use App\LegacyMigration\Outputs\OutputReader;
  */
 final class PrototypeMapper implements HasChildFiles
 {
+    private const SOURCES = ['name' => 'judul_penelitian', 'description' => 'deskripsi'];
+
     public function table(): string
     {
         return 'prototypes';
@@ -43,6 +45,11 @@ final class PrototypeMapper implements HasChildFiles
         return 'prototype_id';
     }
 
+    public function sourceColumns(): array
+    {
+        return self::SOURCES;
+    }
+
     public function unsourcedKeys(): array
     {
         return [];
@@ -54,6 +61,6 @@ final class PrototypeMapper implements HasChildFiles
 
         return $read->output('prototype', [
             'name' => $read->text('judul_penelitian'), 'prototype_type' => 'other', 'description' => $read->text('deskripsi'),
-        ]);
+        ], self::SOURCES);
     }
 }

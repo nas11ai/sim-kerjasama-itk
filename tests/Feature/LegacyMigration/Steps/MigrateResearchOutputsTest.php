@@ -94,6 +94,18 @@ it('leaves spec keys without a v1 column empty', function () {
         ->and($metadata('meeting'))->toEqual(['title' => 'M', 'meeting_type' => null, 'year' => 2021, 'description' => 'Abs']);
 });
 
+it('[BR-RO-09] reports a required key whose v1 column is empty but not a blank optional one', function () {
+    migrateResearchOutputsFixture();
+    legacyInsert('meeting_histories', [['id' => 3, 'submission_id' => 10, 'judul' => 'M', 'tahun' => ' ', 'abstrak' => '']]);
+
+    $context = migrateResearchOutputsRun();
+
+    $metadata = json_decode((string) DB::table('research_outputs')->value('metadata'), true);
+    $details = array_map(static fn ($finding): string => "{$finding->sourceTable}#{$finding->sourceId} {$finding->detail}", $context->report->findingsOf(FindingCode::InvalidValue));
+    expect($metadata['year'])->toBeNull()->and($metadata['description'])->toBeNull()
+        ->and($details)->toBe(['meeting_histories#3 tahun: kosong di v1']);
+});
+
 it('maps a pks with an open end date', function () {
     migrateResearchOutputsFixture();
     legacyInsert('pks', [['id' => 1, 'submission_id' => 10, 'judul_pks' => 'P', 'pihak_terlibat' => 'ITK dan Mitra', 'tanggal_mulai' => '2024-01-01', 'tanggal_selesai' => null]]);

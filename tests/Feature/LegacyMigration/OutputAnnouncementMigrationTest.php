@@ -164,6 +164,23 @@ it('[BR-RO-09] fails verification when a mapped output key comes out blank', fun
         ->and($exitCode)->toBe(1);
 });
 
+it('[BR-RO-09] passes verification for a v1 meeting without a year', function () {
+    legacyInsert('meeting_histories', [['id' => 3, 'submission_id' => 12, 'judul' => 'Seminar Uji', 'tahun' => '', 'created_at' => '2026-05-02 00:00:00']]);
+    $this->artisan('legacy:migrate')->assertExitCode(0);
+    $meeting = (int) DB::table('legacy_id_maps')->where('source_table', 'meeting_histories')->where('source_id', 3)->value('target_id');
+
+    $exitCode = Artisan::call('legacy:verify');
+
+    $lines = array_map(static fn (array $finding): string => "{$finding['code']} #{$finding['source_id']}: {$finding['detail']}", array_values(array_filter(
+        outputAnnouncementVerifyFindings(),
+        static fn (array $finding): bool => $finding['source_table'] === 'research_outputs' && $finding['source_id'] === $meeting,
+    )));
+    expect($lines)->toBe([
+        "accepted_exception #{$meeting}: BR-RO-09: isian wajib tanpa sumber v1: meeting_type",
+        "accepted_exception #{$meeting}: BR-RO-09: nilai v1 kosong atau tidak sah, dikosongkan: year",
+    ])->and($exitCode)->toBe(0);
+});
+
 it('archives every source table at most once', function () {
     $this->artisan('legacy:migrate')->assertExitCode(0);
 

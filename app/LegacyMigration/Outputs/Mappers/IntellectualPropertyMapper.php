@@ -13,6 +13,8 @@ use App\LegacyMigration\Outputs\OutputReader;
  */
 final class IntellectualPropertyMapper implements HasChildFiles
 {
+    private const SOURCES = ['title' => 'judul_penelitian', 'ip_type' => 'intellectual_property_type_id', 'registration_date' => 'tanggal'];
+
     private const TYPES = [
         'Hak Cipta' => 'copyright', 'Paten Sederhana' => 'simple_patent', 'Paten (Biasa)' => 'patent',
         'Desain Industri' => 'industrial_design', 'Merk' => 'trademark',
@@ -53,6 +55,11 @@ final class IntellectualPropertyMapper implements HasChildFiles
         return 'intellectual_property_id';
     }
 
+    public function sourceColumns(): array
+    {
+        return self::SOURCES;
+    }
+
     public function unsourcedKeys(): array
     {
         return ['registration_number', 'status'];
@@ -68,6 +75,6 @@ final class IntellectualPropertyMapper implements HasChildFiles
             'title' => $read->text('judul_penelitian'),
             'ip_type' => $read->choice('intellectual_property_type_id', self::TYPES[$name] ?? null),
             'registration_date' => $read->date('tanggal'),
-        ]);
+        ], self::SOURCES);
     }
 }

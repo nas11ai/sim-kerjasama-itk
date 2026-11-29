@@ -31,7 +31,9 @@ final class OutputWriter
             'updated_at' => $row->utcDateTime('updated_at') ?? $created,
         ]);
         $this->context->ids->record($row->table(), $row->id(), 'research_outputs', $id);
-        $this->report($row, FindingCode::InvalidValue, $out->invalid, 'dikosongkan');
+        foreach ($out->invalid as $column => $why) {
+            $this->context->report->add(new Finding(MigrateResearchOutputs::NAME, FindingCode::InvalidValue, $row->table(), $row->id(), "{$column}: {$why}"));
+        }
         $this->report($row, FindingCode::DerivedValue, $out->derived, 'tahun diambil dari teks');
 
         return $id;

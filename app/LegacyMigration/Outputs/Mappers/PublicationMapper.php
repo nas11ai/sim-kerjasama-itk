@@ -12,6 +12,8 @@ use App\LegacyMigration\Outputs\OutputReader;
  */
 final class PublicationMapper implements OutputMapper
 {
+    private const SOURCES = ['title' => 'judul', 'journal_name' => 'nama_jurnal', 'journal_type' => 'journal_type_id', 'year' => 'tahun', 'url' => 'url'];
+
     // Nama seperti di dump v1 (keputusan builder MIG-5 butir 3).
     private const JOURNAL_TYPES = ['Jurnal Internasional' => 'international', 'Jurnal Nasional' => 'national'];
 
@@ -40,6 +42,11 @@ final class PublicationMapper implements OutputMapper
         return 'file_path_bukti';
     }
 
+    public function sourceColumns(): array
+    {
+        return self::SOURCES;
+    }
+
     public function unsourcedKeys(): array
     {
         return ['doi'];
@@ -55,6 +62,6 @@ final class PublicationMapper implements OutputMapper
             'title' => $read->text('judul'), 'journal_name' => $read->text('nama_jurnal'),
             'journal_type' => $read->choice('journal_type_id', self::JOURNAL_TYPES[$name] ?? null),
             'year' => $read->year('tahun'), 'url' => $read->url('url'),
-        ]);
+        ], self::SOURCES);
     }
 }

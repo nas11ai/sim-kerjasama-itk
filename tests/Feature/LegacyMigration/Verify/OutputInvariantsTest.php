@@ -85,7 +85,7 @@ it('[BR-RO-09] accepts a blank key only without a v1 source or with an invalid_v
 
     expect(verifyLines($report, FindingCode::AcceptedException))->toBe([
         "research_outputs#{$unsourced}: BR-RO-09: isian wajib tanpa sumber v1: journal_name, journal_type",
-        "research_outputs#{$emptied}: BR-RO-09: nilai v1 tidak sah, dikosongkan: year",
+        "research_outputs#{$emptied}: BR-RO-09: nilai v1 kosong atau tidak sah, dikosongkan: year",
     ])->and(verifyLines($report, FindingCode::InvariantViolation))->toBe([
         "research_outputs#{$lost}: BR-RO-09: isian wajib kosong tanpa temuan invalid_value: journal_type",
     ]);

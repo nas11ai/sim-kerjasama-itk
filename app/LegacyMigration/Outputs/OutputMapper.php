@@ -26,5 +26,12 @@ interface OutputMapper
      */
     public function unsourcedKeys(): array;
 
+    /**
+     * Kolom v1 di balik tiap kunci bersumber; isian wajib yang kolomnya kosong di v1 dilaporkan invalid_value.
+     *
+     * @return array<string, string> kunci metadata v2 => kolom v1
+     */
+    public function sourceColumns(): array;
+
     public function map(LegacyRow $row): MappedOutput;
 }

@@ -113,7 +113,7 @@ final class OutputInvariants implements VerifyCheck
         }
         $list = implode(', ', $mapped);
         if ($source['invalid']) {
-            $findings->accepted(self::TABLE, $outputId, "BR-RO-09: nilai v1 tidak sah, dikosongkan: {$list}");
+            $findings->accepted(self::TABLE, $outputId, "BR-RO-09: nilai v1 kosong atau tidak sah, dikosongkan: {$list}");
 
             return;
         }

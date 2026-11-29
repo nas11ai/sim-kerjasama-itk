@@ -11,7 +11,7 @@ final readonly class MappedOutput
 {
     /**
      * @param  array<string, string|int|null>  $metadata
-     * @param  list<string>  $invalid  kolom v1 yang dikosongkan
+     * @param  array<string, string>  $invalid  kolom v1 yang dikosongkan => sebabnya
      * @param  list<string>  $derived  kolom v1 yang diturunkan
      */
     public function __construct(

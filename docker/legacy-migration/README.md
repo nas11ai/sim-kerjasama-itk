@@ -335,7 +335,9 @@ Tiga langkah sesudah `penilaian-monev`, semuanya lewat `DB::table()` (ADR 0020),
      file dari `prototype_files`.
 4. Nilai tidak ditebak. Tahun = tahun 4 digit pertama (1900 s.d. 2099) di teks; teks tanpa tahun menjadi kosong +
    `invalid_value`. Tahun yang diambil dari teks lebih panjang dilaporkan `derived_value`. URL bukan `http(s)://` dan tanggal
-   yang tidak berbentuk `Y-m-d` menjadi kosong + `invalid_value`. Isian wajib yang tidak punya kolom sumber dibiarkan kosong.
+   yang tidak berbentuk `Y-m-d` menjadi kosong + `invalid_value`. Isian wajib yang kolom sumbernya kosong di v1 tetap kosong
+   dan dilaporkan `invalid_value` "{kolom}: kosong di v1"; kolom kosong untuk isian tidak wajib tidak dilaporkan. Isian wajib
+   yang tidak punya kolom sumber dibiarkan kosong.
 5. Luaran: `created_by` = pengusul pengajuan v2 (`submitted_by`). `created_at` HKI dan prototipe yang kosong = `created_at`
    file anak tertuanya, selain itu `updated_at` pengajuan v2 (`derived_value`).
 6. File luaran: `original_name = "Bukti {label} {n}.{ext}"` (label Artikel, Seminar, Buku, PKS, HKI, Prototipe; n mulai 1
@@ -352,7 +354,7 @@ Tiga langkah sesudah `penilaian-monev`, semuanya lewat `DB::table()` (ADR 0020),
    filenya tidak tersalin, isian wajib luaran tanpa sumber v1, BR-RO-04 tanpa file v1, PKS pada Penelitian (B32), pengusul
    nonaktif pada pengajuan yang sudah diputus. Isian wajib luaran yang kosong diterima hanya bila kuncinya tidak punya kolom
    sumber menurut mapper tabelnya (`OutputMapper::unsourcedKeys()`, "isian wajib tanpa sumber v1"), atau bila langkah `luaran`
-   melaporkan `invalid_value` untuk baris v1 itu ("nilai v1 tidak sah, dikosongkan", keputusan builder 4); kunci terpetakan yang
+   melaporkan `invalid_value` untuk baris v1 itu ("nilai v1 kosong atau tidak sah, dikosongkan", keputusan builder 4); kunci terpetakan yang
    kosong tanpa temuan itu adalah pelanggaran.
 10. Contoh uji pemilik (desain §6.7): satu pengajuan induk per (jenis v1, status v2) ber-`legacy_id` terkecil, ditambah satu
     pengajuan yang punya luaran, Monev II, dan catatan revisi. Paling banyak 25, hanya id (`owner_sample`).
@@ -384,33 +386,29 @@ menghalangi. Tabel v1 yang kosong dicatat "tidak diperiksa".
   bisa menutupi satu baris yang hilang tanpa temuan di pasangan langkah dan tabel yang sama.
 - Pemeriksa isian luaran mencocokkan temuan `invalid_value` per baris (tabel dan id), bukan per kolom: baris v1 dengan satu
   kolom tidak sah bisa menutupi kunci terpetakan kedua yang kosong pada baris yang sama.
-- Kolom sumber yang kosong di v1 untuk isian wajib (2 pertemuan tanpa `tahun`) tidak menghasilkan temuan migrasi, jadi
-  `legacy:verify` mencatatnya sebagai pelanggaran BR-RO-09 dan keluar 1 pada dump saat ini (B34).
 - File buku v1 tersimpan di `books/<waktu>_<nama asli>`, di luar `private/`, dan namanya memuat spasi. Aturan jalur file
   menolaknya (`rejected_file` "path tidak sah"), jadi 10 file buku tidak ikut walau salinan storage lengkap (B33).
 
 **Latihan MIG-5 2026-11-29 pada dump asli** (target `simpas_migrasi` kosong, storage v1 berupa direktori kosong; batas
 skema, tanggal periode, dan tiga aturan NIDN hanya nilai sementara yang tidak di-commit): `legacy:migrate` kode keluar 0,
-durasi seluruh migrasi 54 detik; `legacy:verify` kode keluar 0, 16 detik (keduanya termasuk menyalakan container runner).
-Latihan ini dijalankan sebelum pemeriksa isian luaran diperketat; hasil ulangnya ada di paragraf berikut. Hitungan MIG-5:
-`publication_histories` 296, `articles` 384, `meeting_histories` 139, `books` 10, `pks` 5,
+durasi seluruh migrasi 55 detik; `legacy:verify` kode keluar 0, 16 detik (keduanya termasuk menyalakan container runner;
+hasil jalan terakhir, sesudah pemeriksa isian luaran diperketat). Hitungan MIG-5: `publication_histories` 296, `articles` 384, `meeting_histories` 139, `books` 10, `pks` 5,
 `intellectual_properties` 157, `prototypes` 88, jumlahnya 1.079 ke 1.079 `research_outputs`; file bukti 693 baris sumber ke 0
 (semua `missing_file` karena storage kosong, ditambah 10 buku `rejected_file`); `posts` 13 ke 13 pengumuman (1 post tanpa
 file disembunyikan), `post_files` 15 ke 0 lampiran (`missing_file`); `user_activity_logs` 34.111 ke 34.111 entri
 `activity_log`, 156.284 GET/HEAD dalam satu temuan `not_migrated`. Temuan MIG-5: `missing_file` 693, `rejected_file` 10,
-`invalid_value` 60 (44 URL publikasi, 9 tahun publikasi, 7 URL artikel), `derived_value` 64 (58 HKI bertanggal file
+`invalid_value` 62 (44 URL publikasi, 9 tahun publikasi, 7 URL artikel, 2 pertemuan dengan `tahun` kosong di v1), `derived_value` 64 (58 HKI bertanggal file
 tertua, 5 tahun publikasi dari teks lebih panjang, 1 post tersembunyi), `not_migrated` 1. Pemeriksaan: tanpa kegagalan,
-pelanggaran invarian, atau selisih tanpa penjelasan; `accepted_exception` 1.013 (`invarian-luaran` 792: 542 isian wajib
-luaran tanpa sumber v1, 245 HKI dan prototipe tanpa file bukti, 5 PKS pada Penelitian; `invarian-pengajuan` 41 pengajuan
+pelanggaran invarian, atau selisih tanpa penjelasan; `accepted_exception` 1.015 (`invarian-luaran` 794: 533 isian wajib
+tanpa sumber v1 (384 artikel, 139 pertemuan, 10 buku), 11 "nilai v1 kosong atau tidak sah, dikosongkan" (9 tahun publikasi,
+2 tahun pertemuan), 245 HKI dan prototipe tanpa file bukti, 5 PKS pada Penelitian; `invarian-pengajuan` 41 pengajuan
 aktif ganda v1; `invarian-review` 180 diputus tanpa reviewer aktif); 25 contoh uji pemilik; 5 tabel v1 kosong tidak
 diperiksa. Cocok dengan fakta rencana (1.079 luaran, 13 pengumuman, 34.111 aktivitas, 14 tahun tidak bersih, 58 HKI tanpa
 tanggal); URL artikel yang dikosongkan 7, bukan 3, karena batasan `FILTER_VALIDATE_URL` di atas.
 
-**Latihan ulang 2026-11-29 sesudah pemeriksa isian luaran diperketat** (kondisi sama): `legacy:migrate` kode keluar 0, 57
-detik, hitungan dan temuan migrasi sama; `legacy:verify` **kode keluar 1**, 17 detik: 2 `invariant_violation` di
-`invarian-luaran` (`research_outputs` dari `meeting_histories` #24 dan #52, "isian wajib kosong tanpa temuan invalid_value:
-year": `tahun` v1 berisi teks kosong, B34). `accepted_exception` tetap 1.013, kini 533 "isian wajib tanpa sumber v1" (384
-artikel, 139 pertemuan, 10 buku) dan 9 "nilai v1 tidak sah, dikosongkan" (tahun publikasi); lainnya sama.
+Sebelum pemeriksa isian luaran diperketat, `legacy:verify` menerima setiap isian wajib luaran yang kosong, sehingga hilangnya
+`journal_type` pada 296 publikasi (bug kedua di bawah) lolos. Sesudah diperketat, jalan ulang menemukan 2 pertemuan v1 dengan
+`tahun` kosong yang tidak dilaporkan langkah `luaran` (B34); kini dilaporkan `invalid_value` dan diterima pemeriksaan.
 
 Dua bug ditemukan dan diperbaiki dengan test: test ujung ke ujung `legacy:verify` menemukan isian Skema wajib yang tidak
 pernah ditulis (setiap pengajuan terkirim melanggar BR-SM-02 dan pengajuan Perlu Revisi tidak bisa dikirim ulang; keputusan

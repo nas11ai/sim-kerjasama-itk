@@ -12,6 +12,11 @@ use App\LegacyMigration\Outputs\OutputReader;
  */
 final class PksMapper implements OutputMapper
 {
+    private const SOURCES = [
+        'title' => 'judul_pks', 'involved_parties' => 'pihak_terlibat', 'start_date' => 'tanggal_mulai', 'end_date' => 'tanggal_selesai',
+        'description' => 'deskripsi',
+    ];
+
     public function table(): string
     {
         return 'pks';
@@ -32,6 +37,11 @@ final class PksMapper implements OutputMapper
         return 'file_path';
     }
 
+    public function sourceColumns(): array
+    {
+        return self::SOURCES;
+    }
+
     public function unsourcedKeys(): array
     {
         return [];
@@ -45,6 +55,6 @@ final class PksMapper implements OutputMapper
             'title' => $read->text('judul_pks'), 'involved_parties' => $read->text('pihak_terlibat'),
             'start_date' => $read->date('tanggal_mulai'), 'end_date' => $read->date('tanggal_selesai'),
             'description' => $read->text('deskripsi'),
-        ]);
+        ], self::SOURCES);
     }
 }

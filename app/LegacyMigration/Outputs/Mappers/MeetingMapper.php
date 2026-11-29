@@ -12,6 +12,8 @@ use App\LegacyMigration\Outputs\OutputReader;
  */
 final class MeetingMapper implements OutputMapper
 {
+    private const SOURCES = ['title' => 'judul', 'year' => 'tahun', 'description' => 'abstrak'];
+
     public function table(): string
     {
         return 'meeting_histories';
@@ -32,6 +34,11 @@ final class MeetingMapper implements OutputMapper
         return 'file_path_bukti';
     }
 
+    public function sourceColumns(): array
+    {
+        return self::SOURCES;
+    }
+
     public function unsourcedKeys(): array
     {
         return ['meeting_type'];
@@ -43,6 +50,6 @@ final class MeetingMapper implements OutputMapper
 
         return $read->output('meeting', [
             'title' => $read->text('judul'), 'year' => $read->year('tahun'), 'description' => $read->text('abstrak'),
-        ]);
+        ], self::SOURCES);
     }
 }

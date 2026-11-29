@@ -12,6 +12,8 @@ use App\LegacyMigration\Outputs\OutputReader;
  */
 final class BookMapper implements OutputMapper
 {
+    private const SOURCES = ['title' => 'judul_buku', 'year' => 'tanggal'];
+
     public function table(): string
     {
         return 'books';
@@ -32,6 +34,11 @@ final class BookMapper implements OutputMapper
         return 'file_path';
     }
 
+    public function sourceColumns(): array
+    {
+        return self::SOURCES;
+    }
+
     public function unsourcedKeys(): array
     {
         return ['publisher', 'isbn'];
@@ -41,6 +48,6 @@ final class BookMapper implements OutputMapper
     {
         $read = new OutputReader($row);
 
-        return $read->output('book', ['title' => $read->text('judul_buku'), 'year' => $read->yearOfDate('tanggal')]);
+        return $read->output('book', ['title' => $read->text('judul_buku'), 'year' => $read->yearOfDate('tanggal')], self::SOURCES);
     }
 }

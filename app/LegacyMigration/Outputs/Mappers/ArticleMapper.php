@@ -12,6 +12,8 @@ use App\LegacyMigration\Outputs\OutputReader;
  */
 final class ArticleMapper implements OutputMapper
 {
+    private const SOURCES = ['title' => 'judul', 'url' => 'url', 'year' => 'tanggal'];
+
     public function table(): string
     {
         return 'articles';
@@ -32,6 +34,11 @@ final class ArticleMapper implements OutputMapper
         return null;
     }
 
+    public function sourceColumns(): array
+    {
+        return self::SOURCES;
+    }
+
     public function unsourcedKeys(): array
     {
         return ['journal_name', 'journal_type', 'doi'];
@@ -43,6 +50,6 @@ final class ArticleMapper implements OutputMapper
 
         return $read->output('article', [
             'title' => $read->text('judul'), 'url' => $read->url('url'), 'year' => $read->yearOfDate('tanggal'),
-        ]);
+        ], self::SOURCES);
     }
 }

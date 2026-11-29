@@ -10,7 +10,11 @@ use Database\Seeders\OutputTypeDefinitionSeeder;
  */
 final class OutputReader
 {
-    /** @var list<string> */
+    private const INVALID = 'dikosongkan';
+
+    private const BLANK = 'kosong di v1';
+
+    /** @var array<string, string> kolom v1 => sebab dikosongkan */
     private array $invalid = [];
 
     /** @var list<string> */
@@ -56,8 +60,9 @@ final class OutputReader
 
     /**
      * @param  array<string, string|int|null>  $values  hanya kunci yang bersumber; sisanya null
+     * @param  array<string, string>  $sources  kunci => kolom v1 (OutputMapper::sourceColumns)
      */
-    public function output(string $type, array $values): MappedOutput
+    public function output(string $type, array $values, array $sources): MappedOutput
     {
         $metadata = [];
         foreach (OutputTypeDefinitionSeeder::definitions()[$type]['fields'] as $field) {
@@ -66,6 +71,9 @@ final class OutputReader
                 continue;
             }
             $metadata[$key] = $values[$key] ?? null;
+            if (($field['required'] ?? false) === true) {
+                $this->blankRequired($metadata[$key], $sources[$key] ?? null);
+            }
         }
 
         return new MappedOutput($type, $metadata, $this->invalid, $this->derived);
@@ -81,9 +89,20 @@ final class OutputReader
     {
         $source ??= $this->row->nullableString($column);
         if ($value === null && OutputValues::text($source) !== null) {
-            $this->invalid[] = $column;
+            $this->invalid[$column] = self::INVALID;
         }
 
         return $value;
+    }
+
+    /**
+     * BR-RO-09 — isian wajib yang kolom sumbernya kosong di v1 tetap kosong (keputusan builder 4) dan dilaporkan.
+     */
+    private function blankRequired(string|int|null $value, ?string $column): void
+    {
+        if ($value !== null || $column === null || OutputValues::text($this->row->nullableString($column)) !== null) {
+            return;
+        }
+        $this->invalid[$column] = self::BLANK;
     }
 }
