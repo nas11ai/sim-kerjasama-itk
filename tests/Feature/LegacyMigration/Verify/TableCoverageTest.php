@@ -11,7 +11,7 @@ use App\LegacyMigration\Verify\VerifyContext;
 use Illuminate\Support\Facades\DB;
 
 it('lists v1 tables nobody migrated', function () {
-    legacyFixture('users', 'posts', 'books', 'sessions', 'user_activity_logs');
+    legacyFixture('users', 'posts', 'books', 'pks', 'sessions', 'user_activity_logs');
     legacyInsert('users', [['id' => 1, 'email' => 'a@itk.test']]);
     legacyInsert('posts', [['id' => 1, 'judul' => 'Pengumuman'], ['id' => 2, 'judul' => 'Pengumuman lain']]);
     legacyInsert('sessions', [['id' => 1, 'payload' => 'teknis']]);
@@ -23,5 +23,5 @@ it('lists v1 tables nobody migrated', function () {
 
     expect(array_map(static fn (Finding $finding): string => "{$finding->step} {$finding->reference()}: {$finding->detail}", $report->findingsOf(FindingCode::UnexplainedDifference)))
         ->toBe(['rekonsiliasi-tabel posts: 2 baris posts tidak dipindah dan tidak diarsip'])
-        ->and(json_decode($report->toJson(), true)['not_checked'])->toBe([['check' => 'rekonsiliasi-tabel', 'detail' => 'books: kosong di v1']]);
+        ->and(json_decode($report->toJson(), true)['not_checked'])->toBe([['check' => 'rekonsiliasi-tabel', 'detail' => '2 tabel kosong di v1: books, pks']]);
 });

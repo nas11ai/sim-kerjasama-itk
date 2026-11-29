@@ -38,7 +38,7 @@ it('flags unsanitised announcement content', function () {
     announcementInvariantsAnnouncement(null, '<script>x()</script>');
 
     expect(verifyLines(legacyVerify(app(AnnouncementInvariants::class)), FindingCode::InvariantViolation))->toBe([
-        "announcements#{$raw}: K6: isi berbeda dengan keluaran AnnouncementHtml::sanitize",
+        "announcements#{$raw}: fe-v2 §4.7 (K6): isi berbeda dengan keluaran AnnouncementHtml::sanitize",
     ]);
 });
 
@@ -50,6 +50,6 @@ it('flags attachments missing from the public disk', function () {
     announcementInvariantsFile(announcementInvariantsAnnouncement(null, '<p>Baru</p>'), 'announcements/hilang.pdf');
 
     expect(verifyLines(legacyVerify(app(AnnouncementInvariants::class)), FindingCode::InvariantViolation))->toBe([
-        "announcements#{$announcement}: keputusan builder 8: lampiran announcement_files#{$missing} tidak ada di disk public",
+        "announcements#{$announcement}: desain migrasi §6.5, keputusan builder MIG-5 butir 8: lampiran announcement_files#{$missing} tidak ada di disk public",
     ]);
 });

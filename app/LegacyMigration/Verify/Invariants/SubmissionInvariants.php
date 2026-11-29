@@ -86,23 +86,13 @@ final class SubmissionInvariants implements VerifyCheck
      */
     private function duplicates(InvariantFindings $findings): void
     {
-        $groups = [];
-        $rows = DB::table('form_submissions')->whereNotNull('legacy_id')->whereNull('parent_submission_id')->where('is_submitted', true)
+        // B38 — kelompok dihitung PostgreSQL (window function), jadi hanya id yang ganda yang dibaca, per potongan.
+        $active = DB::table('form_submissions')->whereNotNull('legacy_id')->whereNull('parent_submission_id')->where('is_submitted', true)
             ->whereNotIn('status', [Rejected::$name, Withdrawn::$name])->whereNotNull('submission_period_id')->whereNotNull('scheme_id')
-            ->orderBy('id')->get(['id', 'submitted_by', 'submission_period_id', 'scheme_id']);
-        foreach ($rows as $raw) {
-            $row = LegacyRow::of('form_submissions', $raw);
-            $groups["{$row->int('submitted_by')}:{$row->int('submission_period_id')}:{$row->int('scheme_id')}"][] = $row->id();
-        }
-        $duplicated = [];
-        foreach ($groups as $ids) {
-            if (count($ids) > 1) {
-                array_push($duplicated, ...$ids);
-            }
-        }
-        sort($duplicated);
-        foreach ($duplicated as $id) {
-            $findings->accepted('form_submissions', $id, self::DUPLICATE);
+            ->selectRaw('id, count(*) over (partition by submitted_by, submission_period_id, scheme_id) as in_group');
+        $duplicated = DB::query()->fromSub($active, 'grouped')->where('in_group', '>', 1)->select('id');
+        foreach ($duplicated->lazyById(MigratedScope::CHUNK) as $raw) {
+            $findings->accepted('form_submissions', LegacyRow::of('form_submissions', $raw)->id(), self::DUPLICATE);
         }
     }
 }

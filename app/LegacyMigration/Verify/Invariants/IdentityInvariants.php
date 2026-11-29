@@ -66,8 +66,8 @@ final class IdentityInvariants implements VerifyCheck
             ->leftJoin('form_submissions as parent', 'parent.id', '=', 's.parent_submission_id')
             ->where(static fn (Builder $q) => $q->whereNotNull('s.legacy_id')->orWhereNotNull('parent.legacy_id'))
             ->where(static fn (Builder $q) => $q->where('u.is_active', false)->orWhereNotNull('u.deleted_at'))
-            ->orderBy('s.id')->get(['s.id', 's.status', 's.submitted_by', 'u.deleted_at']);
-        foreach ($rows as $raw) {
+            ->select(['s.id', 's.status', 's.submitted_by', 'u.deleted_at']);
+        foreach ($rows->lazyById(MigratedScope::CHUNK, 's.id', 'id') as $raw) {
             $row = LegacyRow::of('form_submissions', $raw);
             $status = $row->string('status');
             $state = $row->nullableString('deleted_at') === null ? 'nonaktif' : 'terhapus';

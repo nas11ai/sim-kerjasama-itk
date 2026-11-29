@@ -42,13 +42,13 @@ final class AnnouncementInvariants implements VerifyCheck
             $row = LegacyRow::of(self::TABLE, $raw);
             $content = $row->nullableString('content') ?? '';
             if ($content !== AnnouncementHtml::sanitize($content)) {
-                $findings->violation(self::TABLE, $row->id(), 'K6: isi berbeda dengan keluaran AnnouncementHtml::sanitize');
+                $findings->violation(self::TABLE, $row->id(), 'fe-v2 §4.7 (K6): isi berbeda dengan keluaran AnnouncementHtml::sanitize');
             }
         }
     }
 
     /**
-     * Keputusan builder 8 — lampiran disalin ke disk publik; baris tanpa file di sana adalah tautan mati.
+     * Desain migrasi §6.5 dan keputusan builder MIG-5 butir 8 — lampiran disalin ke disk publik; baris tanpa file di sana adalah tautan mati.
      */
     private function attachments(InvariantFindings $findings): void
     {
@@ -58,7 +58,7 @@ final class AnnouncementInvariants implements VerifyCheck
         foreach ($rows->lazyById(MigratedScope::CHUNK, 'f.id', 'id') as $raw) {
             $row = LegacyRow::of('announcement_files', $raw);
             if (!$disk->exists($row->string('file_path'))) {
-                $detail = "keputusan builder 8: lampiran announcement_files#{$row->id()} tidak ada di disk ".AnnouncementFileStore::DISK;
+                $detail = "desain migrasi §6.5, keputusan builder MIG-5 butir 8: lampiran announcement_files#{$row->id()} tidak ada di disk ".AnnouncementFileStore::DISK;
                 $findings->violation(self::TABLE, $row->int('announcement_id'), $detail);
             }
         }

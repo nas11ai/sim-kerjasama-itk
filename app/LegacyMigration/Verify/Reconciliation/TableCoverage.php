@@ -31,17 +31,22 @@ final class TableCoverage implements VerifyCheck
             $archived[LegacyRow::of('legacy_records', $raw)->string('source_table')] = true;
         }
         $excluded = [...LegacyTables::TECHNICAL, MigrateActivityLogs::TABLE];
+        $empty = [];
         foreach ($c->source->tables() as $table) {
             if (isset($archived[$table]) || in_array($table, $excluded, true)) {
                 continue;
             }
             $rows = $c->source->count($table);
             if ($rows === 0) {
-                $c->report->notChecked(self::NAME, "{$table}: kosong di v1");
+                $empty[] = $table;
 
                 continue;
             }
             $c->report->add(new Finding(self::NAME, FindingCode::UnexplainedDifference, $table, null, "{$rows} baris {$table} tidak dipindah dan tidak diarsip"));
+        }
+        // Satu baris untuk semua tabel kosong (B38), bukan satu baris per tabel.
+        if ($empty !== []) {
+            $c->report->notChecked(self::NAME, count($empty).' tabel kosong di v1: '.implode(', ', $empty));
         }
     }
 }
