@@ -77,7 +77,10 @@ final class MigrateSubmissions implements Step
             $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'submissions', $row->id(), "created_at kosong, diturunkan dari {$times->derivedFrom}"));
         }
 
-        return ['legacy' => $row->id(), 'form' => $form, 'answers' => $this->answers($context, $row), 'times' => $times,
+        // BR-SM-02 — Skema wajib: seperti wizard v2 (FieldAnswerWriter), pilihannya tersimpan sebagai isian dan di kolom.
+        $answers = [...$this->answers($context, $row), 'skema' => (string) $refs['scheme']];
+
+        return ['legacy' => $row->id(), 'form' => $form, 'answers' => $answers, 'times' => $times,
             'submitter' => $status['is_submitted'] ? $refs['user'] : null,
             'row' => [...SubmissionRow::of($row, $form, $refs, $status), 'created_at' => $times->created, 'updated_at' => $times->updated]];
     }

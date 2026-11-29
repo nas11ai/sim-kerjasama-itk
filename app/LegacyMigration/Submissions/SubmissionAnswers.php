@@ -7,7 +7,7 @@ use App\LegacyMigration\Rupiah;
 use InvalidArgumentException;
 
 /**
- * Isian Form pengajuan v1 dari satu baris `submissions`. Skema tidak pernah menjadi isian (kolom, BR-SCH-09).
+ * Isian Form pengajuan v1 dari satu baris `submissions`. Isian Skema ditambahkan pemanggil dari id skema v2.
  */
 final class SubmissionAnswers
 {

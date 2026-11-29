@@ -17,6 +17,7 @@ use App\Models\UserProfile;
 use App\Queries\Submission\FieldLabelSnapshot;
 use App\Queries\Submission\FirstSubmitAt;
 use App\Queries\Submission\SubmissionYear;
+use App\Support\RequiredFieldGuard;
 use Carbon\CarbonImmutable;
 use Database\Seeders\ReferenceDataSeeder;
 use Illuminate\Support\Facades\DB;
@@ -109,7 +110,7 @@ it('writes the submission in its final v1 state on the v1 form', function () {
         ->and($context->ids->require('submissions', 10, 'form_submissions'))->toBe($sent->id);
 });
 
-it('stores answers by field and keeps the scheme in its column', function () {
+it('stores answers by field and the scheme as its answer and in its column', function () {
     legacyInsert('submissions', [submRow(10, [
         'abstrak' => ' Abstrak ', 'kata_kunci_english' => 'kw', 'research_focus_id' => 3, 'level_of_technology_readiness_id' => 2,
         'total_dana' => '75000000.00', 'dana_pribadi' => '0', 'dana_lain' => '', 'nomor_telepon' => '0812',
@@ -129,8 +130,22 @@ it('stores answers by field and keeps the scheme in its column', function () {
     ksort($byKey);
     expect($byKey)->toBe([
         'abstrak' => 'Abstrak', 'fokus' => 'Smart City', 'judul' => 'Judul 10', 'kata_kunci_en' => 'kw',
-        'telepon' => '0812', 'tkt' => 'Riset Dasar (TKT 1-3)', 'total_dana' => '75000000',
-    ])->and($context->report->findings())->toBe([]);
+        'skema' => "{$this->scheme->id}", 'telepon' => '0812', 'tkt' => 'Riset Dasar (TKT 1-3)', 'total_dana' => '75000000',
+    ])->and($submission->scheme_id)->toBe($this->scheme->id)
+        ->and($context->report->findings())->toBe([]);
+});
+
+it('[BR-SM-02] answers the required scheme field so the proposer can resubmit', function () {
+    legacyInsert('submissions', [submRow(10, ['submission_status_id' => 3])]);
+
+    submRun();
+
+    $submission = FormSubmission::query()->where('legacy_id', 10)->firstOrFail();
+    $scheme = DB::table('form_field_responses')->where('form_submission_id', $submission->id)
+        ->where('form_field_id', FormV1Structure::forType(1)->fieldIds['skema'])->value('value');
+    expect($submission->status?->key())->toBe('needs_revision')
+        ->and($scheme)->toBe("{$this->scheme->id}")
+        ->and(RequiredFieldGuard::missingFields($submission)->pluck('label')->all())->toBe([]);
 });
 
 it('snapshots field labels for sent submissions only', function () {
