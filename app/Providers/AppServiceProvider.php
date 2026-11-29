@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\LegacyMigration\PeriodDates;
+use App\LegacyMigration\SchemeLimits;
 use App\Models\FormSubmission;
 use App\Models\InvitationToken;
 use App\Models\ReviewerFormAssignment;
@@ -35,6 +37,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Berkas batas skema v1 hanya dibaca saat migrasi meminta SchemeLimits.
+        $this->app->bind(SchemeLimits::class, fn () => SchemeLimits::fromFile(database_path('legacy/schemes.php')));
+        // Berkas tanggal monev periode aktif v1, dibaca langkah periode.
+        $this->app->bind(PeriodDates::class, fn () => PeriodDates::fromFile(database_path('legacy/period_dates.php')));
         $this->app->bind(StorageService::class, fn () => new S3StorageService(
             config('filesystems.default') === 'local' ? 'local' : 's3'
         ));

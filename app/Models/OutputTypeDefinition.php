@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Data\View\ResearchOutput\OutputFieldSpecData;
+use App\Enums\SubmissionKind;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -17,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property bool $is_active
  * @property array<int, array{key?: string, label?: string, type?: string, required?: bool, options?: list<array{value: string, label: string}>, hint?: string, empty_label?: string}>|null $fields
  * @property bool $requires_files
- * @property string|null $submission_type
+ * @property SubmissionKind|null $submission_type BR-RO-02 — golongan jenis pengajuan yang boleh memakai tipe ini
  */
 class OutputTypeDefinition extends Model
 {
@@ -30,6 +31,7 @@ class OutputTypeDefinition extends Model
         'is_active' => 'boolean',
         'requires_files' => 'boolean',
         'fields' => 'array',
+        'submission_type' => SubmissionKind::class,
     ];
 
     /**

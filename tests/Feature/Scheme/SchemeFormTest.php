@@ -2,6 +2,7 @@
 
 // ADMIN-08-04 — kontrak form buat/sunting skema, aturan tambahan bertipe (W107), dan W108.
 
+use App\Enums\SubmissionKind;
 use App\Models\FormSubmission;
 use App\Models\OutputTypeDefinition;
 use App\Models\Scheme;
@@ -38,7 +39,7 @@ function schemeOutputType(string $code, bool $active = true): OutputTypeDefiniti
 {
     return OutputTypeDefinition::updateOrCreate(['code' => $code], [
         'name' => strtoupper($code), 'is_active' => $active, 'requires_files' => false,
-        'submission_type' => 'Research', 'fields' => [],
+        'submission_type' => SubmissionKind::Research, 'fields' => [],
     ]);
 }
 

@@ -12,6 +12,8 @@
 use App\Actions\Override\GrantPhaseOverride;
 use App\Actions\ResearchOutput\SaveResearchOutput;
 use App\Data\Request\PhaseOverrideInput;
+use App\Data\View\ResearchOutput\OutputTypeData;
+use App\Enums\SubmissionKind;
 use App\Models\AuditEntry;
 use App\Models\FormSubmission;
 use App\Models\OutputTypeDefinition;
@@ -20,6 +22,7 @@ use App\Models\ResearchOutput;
 use App\Models\Scheme;
 use App\Models\SubmissionType;
 use App\Models\User;
+use App\Queries\Submission\RealisedOutputTypeChoices;
 use App\States\Submission\Approved;
 use App\States\Submission\UnderReview;
 use App\States\Submission\Withdrawn;
@@ -44,14 +47,16 @@ function outputType(string $code, array $override = []): OutputTypeDefinition
 }
 
 /** @return array{submission: FormSubmission, owner: User} */
-function outputFixture(string $status = Approved::class, ?string $submissionTypeName = null): array
+function outputFixture(string $status = Approved::class, ?SubmissionKind $kind = null): array
 {
     $owner = verifiedResearcher();
 
     $schemeId = null;
 
-    if ($submissionTypeName !== null) {
-        $type = SubmissionType::firstOrCreate(['name' => $submissionTypeName]);
+    if ($kind !== null) {
+        // Nama v1, bukan nama golongan: BR-RO-02 membaca golongan (B32).
+        $name = $kind === SubmissionKind::Research ? 'Penelitian Kemitraan' : 'Pengabdian';
+        $type = SubmissionType::firstOrCreate(['name' => $name], ['kind' => $kind]);
         $schemeId = Scheme::factory()->create(['submission_type_id' => $type->id])->id;
     }
 
@@ -85,20 +90,44 @@ it('[RO-OUTPUT-02] submission APPROVED bisa menerima luaran', function () {
 });
 
 it('[RO-OUTPUT-03] tipe pks ditolak di luar CommunityService', function () {
-    ['submission' => $s, 'owner' => $owner] = outputFixture(submissionTypeName: 'Research');
-    outputType('pks', ['submission_type' => 'CommunityService']);
+    ['submission' => $s, 'owner' => $owner] = outputFixture(kind: SubmissionKind::Research);
+    outputType('pks', ['submission_type' => SubmissionKind::CommunityService]);
 
     expect(fn () => SaveResearchOutput::run($s, $owner, outputInput('pks')))
         ->toThrow(ValidationException::class);
 });
 
 it('[RO-OUTPUT-04] tipe pks diterima pada CommunityService', function () {
-    ['submission' => $s, 'owner' => $owner] = outputFixture(submissionTypeName: 'CommunityService');
-    outputType('pks', ['submission_type' => 'CommunityService']);
+    ['submission' => $s, 'owner' => $owner] = outputFixture(kind: SubmissionKind::CommunityService);
+    outputType('pks', ['submission_type' => SubmissionKind::CommunityService]);
 
     $output = SaveResearchOutput::run($s, $owner, outputInput('pks'));
 
     expect($output->output_type)->toBe('pks');
+});
+
+it('[RO-OUTPUT-04] [B32] PKS seeder ditawarkan dan diterima pada jenis bernama v1 "Pengabdian"', function () {
+    ['submission' => $s, 'owner' => $owner] = outputFixture(kind: SubmissionKind::CommunityService);
+    $this->seed(OutputTypeDefinitionSeeder::class);
+
+    $codes = array_map(fn (OutputTypeData $type): string => $type->code, RealisedOutputTypeChoices::run($s));
+    $output = SaveResearchOutput::run($s, $owner, outputInput('pks', runningPks()));
+
+    expect($s->submissionType()?->name)->toBe('Pengabdian')
+        ->and($codes)->toContain('pks')
+        ->and($output->output_type)->toBe('pks');
+});
+
+it('[RO-OUTPUT-03] [B32] PKS ditolak pada jenis tanpa golongan dengan pesan berlabel', function () {
+    $owner = verifiedResearcher();
+    $type = SubmissionType::firstOrCreate(['name' => 'BIMA']);
+    $s = FormSubmission::factory()->create(['submitted_by' => $owner->id, 'status' => Approved::class, 'is_submitted' => true,
+        'scheme_id' => Scheme::factory()->create(['submission_type_id' => $type->id])->id]);
+    $this->seed(OutputTypeDefinitionSeeder::class);
+
+    expect(array_map(fn (OutputTypeData $t): string => $t->code, RealisedOutputTypeChoices::run($s)))->not->toContain('pks')
+        ->and(fn () => SaveResearchOutput::run($s, $owner, outputInput('pks', runningPks())))
+        ->toThrow(ValidationException::class, 'hanya tersedia untuk pengajuan Pengabdian kepada Masyarakat');
 });
 
 /** Isian wajib PKS hasil seeder, tanpa end_date: kerja sama yang masih berjalan. */
@@ -108,7 +137,7 @@ function runningPks(): array
 }
 
 it('[RO-OUTPUT-05] PKS yang masih berjalan boleh tanpa end_date', function () {
-    ['submission' => $s, 'owner' => $owner] = outputFixture(submissionTypeName: 'CommunityService');
+    ['submission' => $s, 'owner' => $owner] = outputFixture(kind: SubmissionKind::CommunityService);
     $this->seed(OutputTypeDefinitionSeeder::class);
 
     // end_date tidak wajib: kerja sama yang masih berjalan memang belum punya tanggal
@@ -197,7 +226,7 @@ it('[RO-OUTPUT-21] metadata wajib yang kosong ditolak', function () {
 });
 
 it('[RO-OUTPUT-22] metadata yang tidak wajib boleh kosong', function () {
-    ['submission' => $s, 'owner' => $owner] = outputFixture(submissionTypeName: 'CommunityService');
+    ['submission' => $s, 'owner' => $owner] = outputFixture(kind: SubmissionKind::CommunityService);
     $this->seed(OutputTypeDefinitionSeeder::class);
 
     $output = SaveResearchOutput::run($s, $owner, outputInput('pks', [...runningPks(), 'end_date' => '']));

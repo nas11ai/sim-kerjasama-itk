@@ -3,8 +3,12 @@
 // Katalog bersama data uji QA (docs/design/2026-11-13-seeder-data-uji-qa-design.md, "Katalog bersama"):
 // lahir di awal tahun lalu lewat jalur Form Builder, supaya pengajuan tahun lalu pun melihat isiannya.
 
+use App\Data\View\ResearchOutput\OutputTypeData;
+use App\Enums\SubmissionKind;
 use App\Models\Announcement;
+use App\Models\FormSubmission;
 use App\Models\User;
+use App\Queries\Submission\RealisedOutputTypeChoices;
 use App\Support\SubmissionPeriodGate;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\Qa\QaCatalog;
@@ -35,6 +39,21 @@ it('membangun katalog yang menawarkan dua form di periode tahun ini', function (
 
     // Tidak throw = periode tahun ini menerima pengajuan baru (BR-FE-01).
     SubmissionPeriodGate::assertOpen($catalog->periods['current']);
+});
+
+it('[B32] menawarkan PKS seeder hanya pada skema pengabdian katalog', function () {
+    $this->seed(DatabaseSeeder::class);
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+    $catalog = QaCatalog::build($admin);
+
+    $offers = fn (string $scheme): bool => collect(RealisedOutputTypeChoices::run(FormSubmission::factory()->create(['scheme_id' => $catalog->schemes[$scheme]->id])))
+        ->contains(fn (OutputTypeData $type): bool => $type->code === 'pks');
+
+    expect($catalog->schemes['pengabdian']->submissionType?->kind)->toBe(SubmissionKind::CommunityService)
+        ->and($catalog->schemes['dasar']->submissionType?->kind)->toBe(SubmissionKind::Research)
+        ->and($offers('pengabdian'))->toBeTrue()
+        ->and($offers('dasar'))->toBeFalse();
 });
 
 it('membuat periode tahun lalu yang terbuka pada jamnya sendiri', function () {

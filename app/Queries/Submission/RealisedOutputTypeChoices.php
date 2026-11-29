@@ -22,11 +22,12 @@ class RealisedOutputTypeChoices implements ChangesNoState
     /** @return list<OutputTypeData> */
     public function handle(FormSubmission $submission): array
     {
-        $submissionType = $submission->submissionType()?->name;
+        // BR-RO-02 / B32 — golongan jenis pengajuan; pengajuan tanpa golongan hanya mendapat tipe tanpa batasan.
+        $kind = $submission->submissionType()?->kind;
 
         return array_values(OutputTypeDefinition::query()
             ->where('is_active', true)
-            ->where(fn (Builder $q) => $q->whereNull('submission_type')->orWhere('submission_type', $submissionType))
+            ->where(fn (Builder $q) => $kind === null ? $q->whereNull('submission_type') : $q->whereNull('submission_type')->orWhere('submission_type', $kind->value))
             ->orderBy('name')
             ->get()
             ->map(fn (OutputTypeDefinition $type): OutputTypeData => OutputTypeData::of($type))

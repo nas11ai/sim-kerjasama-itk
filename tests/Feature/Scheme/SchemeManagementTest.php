@@ -10,6 +10,7 @@
 
 use App\Actions\ResearchOutput\SaveResearchOutput;
 use App\Actions\Scheme\DeactivateScheme;
+use App\Enums\SubmissionKind;
 use App\Models\FormSubmission;
 use App\Models\OutputTypeDefinition;
 use App\Models\Scheme;
@@ -178,7 +179,7 @@ it('menolak pengelolaan skema tanpa permission schemes.manage', function () {
 
 it('menyimpan jenis skema dan jenis pengajuan dari layar', function () {
     $admin = schemeAdmin();
-    $submissionType = SubmissionType::firstOrCreate(['name' => 'CommunityService']);
+    $submissionType = SubmissionType::firstOrCreate(['name' => 'Pengabdian'], ['kind' => SubmissionKind::CommunityService]);
     $schemeType = SchemeType::factory()->create();
 
     $this->actingAs($admin)
@@ -226,13 +227,13 @@ it('menyimpan dan mengganti daftar TRL yang diizinkan', function () {
 
 it('skema yang dibuat lewat layar memenuhi BR-RO-02 untuk luaran PKS', function () {
     $admin = schemeAdmin();
-    $communityService = SubmissionType::firstOrCreate(['name' => 'CommunityService']);
+    $communityService = SubmissionType::firstOrCreate(['name' => 'Pengabdian'], ['kind' => SubmissionKind::CommunityService]);
 
     OutputTypeDefinition::updateOrCreate(['code' => 'pks'], [
         'name' => 'PKS',
         'is_active' => true,
         'requires_files' => false,
-        'submission_type' => 'CommunityService',
+        'submission_type' => SubmissionKind::CommunityService,
         'fields' => [],
     ]);
 

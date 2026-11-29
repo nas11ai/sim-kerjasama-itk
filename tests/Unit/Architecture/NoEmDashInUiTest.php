@@ -1,12 +1,13 @@
 <?php
 
-// K9 (pemilik 2026-11-13) — teks yang dilihat user tidak memuat "—". String PHP di app/ berakhir di
+// K9 (pemilik 2026-11-13) — teks yang dilihat user tidak memuat "—". String PHP di app/ dan seeder berakhir di
 // layar (flash, validasi, label, subjek email), sedangkan komentar tidak, jadi yang diperiksa token string.
 
-it('string literal di app/ tidak memuat em-dash', function () {
+// B28 — data acuan seeder (nama tipe luaran, komponen, peran) juga tampil di layar Konfigurasi dan isian.
+it('string literal di direktori kode tidak memuat em-dash', function (string $directory) {
     $root = dirname(__DIR__, 3);
     $offenders = [];
-    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/app'));
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$directory));
 
     foreach ($files as $file) {
         if (!$file instanceof SplFileInfo || $file->getExtension() !== 'php') {
@@ -23,7 +24,7 @@ it('string literal di app/ tidak memuat em-dash', function () {
     }
 
     expect($offenders)->toBe([]);
-});
+})->with(['app', 'database/seeders']);
 
 it('template Blade di resources/views tidak memuat em-dash di luar komentar', function () {
     $root = dirname(__DIR__, 3);

@@ -15,9 +15,11 @@ use App\Models\Scheme;
 use App\Models\SubmissionPeriod;
 use App\Models\SubmissionPeriodPhase;
 use App\Models\User;
+use App\States\Submission\Approved;
 use App\States\Submission\Draft;
 use App\States\Submission\Rejected;
 use App\States\Submission\Submitted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -166,4 +168,17 @@ it('[SM-SUBMIT-06] pengajuan tanpa skema tidak saling menghalangi', function () 
     SubmitFormSubmission::run($draft, $owner);
 
     expect($draft->fresh()->status)->toBeInstanceOf(Submitted::class);
+});
+
+it('[BR-SM-01] blocks a new submission when the researcher has a migrated active one', function () {
+    // Index mengecualikan baris v1, jadi penjaga PHP-lah yang menahan
+    // pengajuan baru (ADR 0020 butir 4).
+    [$owner, $period, $internal] = uniquenessSliceContext();
+    $migrated = uniquenessSliceSubmission($owner, $period, $internal, Approved::class, true);
+    DB::table('form_submissions')->where('id', $migrated->id)->update(['legacy_id' => 1016]);
+    $draft = uniquenessSliceSubmission($owner, $period, $internal, Draft::class, false);
+
+    expect(fn () => SubmitFormSubmission::run($draft, $owner))
+        ->toThrow(ValidationException::class, 'Anda sudah punya pengajuan aktif pada skema ini');
+    expect($draft->fresh()->status)->toBeInstanceOf(Draft::class);
 });

@@ -1,8 +1,12 @@
 # BC: Scheme
 
 **Klasifikasi:** 🟡 Supporting Domain  
-**Versi:** 2.6  
+**Versi:** 2.7  
 **Status:** Draft
+
+> **Perubahan v2.6 → v2.7** ([ADR 0021](../../../adr/0021-jawaban-pemilih-kolom-catatan-masukan.md)).
+> BR-SCH-09 menyelaraskan teks dengan kode: kolom `scheme_id` / `trl_id` tetap satu-satunya sumber kebenaran,
+> tetapi jawaban pemilih boleh tersimpan sebagai catatan masukan wizard (keputusan B35, 2026-11-29). Kode tetap.
 
 > **Perubahan v2.5 → v2.6** ([ADR 0019](../../../adr/0019-fase-template-jadwal-periode-form-evaluasi-berversi.md)).
 > BR-SCH-07 dibaca terhadap **periode milik pengajuan**: satu fase bisa ditautkan ke
@@ -189,7 +193,7 @@ classDiagram
 | BR-SCH-06 | Menambah rule baru ke `scheme.rules` JSONB tidak butuh migration — cukup update via admin panel                                     |
 | BR-SCH-07 | Jika `SubmissionPeriod.is_force_closed = true`, semua FormPhaseDetail **tahap pengajuan** (Batas Submit tanpa siklus) di period tersebut di-hard-block **bagi pengajuan milik period tersebut** terlepas dari SubmissionDate dan FormSubmissionOverride; pengajuan periode lain pada fase yang sama tidak tersentuh. Detail siklus monev (Batas Laporan Monev n) tidak tersentuh: jendelanya hanya tenggatnya sendiri dan override ([BR-MON-05](02_monev.md)). |
 | BR-SCH-08 | Perpanjangan Batas Submit atau Batas Revisi (update SubmissionDate berjenis `submit`/`revision`) wajib diikuti notifikasi ke researcher yang punya DRAFT aktif. Batas Evaluasi tidak dikerjakan researcher, jadi menggesernya tidak memberi tahu pemilik draft |
-| BR-SCH-09 | `scheme_selector` dan `trl_selector` menulis ke `form_submissions.scheme_id` / `.trl_id` — tidak pernah ke `form_field_responses`   |
+| BR-SCH-09 | `scheme_selector` dan `trl_selector` menulis ke `form_submissions.scheme_id` / `.trl_id`, dan kolom itu satu-satunya sumber kebenaran bagi setiap aturan dan tampilan. Jawaban pemilih boleh tersimpan di `form_field_responses` sebagai catatan masukan wizard, tetapi hanya dibaca untuk disalin ke kolom ([ADR 0021](../../../adr/0021-jawaban-pemilih-kolom-catatan-masukan.md)) |
 | BR-SCH-10 | Scheme dengan `is_active = false` tidak ditawarkan sebagai pilihan pada pengajuan baru; submission yang sudah terlanjur memakainya tidak terpengaruh |
 
 ---

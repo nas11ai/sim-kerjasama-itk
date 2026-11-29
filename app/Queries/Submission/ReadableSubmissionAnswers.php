@@ -13,7 +13,8 @@ use Lorisleiva\Actions\Concerns\AsAction;
 
 /**
  * Jawaban form siap baca: id opsi diganti labelnya di sini supaya layar tidak menyimpan
- * logika per tipe field. Field pemilih kolom tidak punya jawaban (BR-SCH-09).
+ * logika per tipe field. Field pemilih kolom tidak ditampilkan: nilainya dibaca dari kolom
+ * `scheme_id` / `trl_id`, bukan dari jawabannya (BR-SCH-09, ADR 0021).
  *
  * @phpstan-import-type FieldLabel from FieldLabelSnapshot
  *

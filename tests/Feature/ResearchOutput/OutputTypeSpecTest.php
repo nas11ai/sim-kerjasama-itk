@@ -5,6 +5,7 @@
 // W140 — spesifikasi isi per tipe luaran (BR-RO-05/09) tinggal di `output_type_definitions.fields`.
 
 use App\Data\View\ResearchOutput\OutputTypeData;
+use App\Enums\SubmissionKind;
 use App\Models\OutputTypeDefinition;
 use App\Queries\Submission\RealisedOutputTypeChoices;
 use Database\Seeders\OutputTypeDefinitionSeeder;
@@ -34,7 +35,7 @@ it('seeder menandai tipe berlampiran dan tipe pengabdian', function () {
 
     expect(OutputTypeDefinition::query()->where('requires_files', true)->orderBy('code')->pluck('code')->all())
         ->toBe(['ip', 'prototype'])
-        ->and(OutputTypeDefinition::query()->where('code', 'pks')->value('submission_type'))->toBe('CommunityService');
+        ->and(OutputTypeDefinition::query()->where('code', 'pks')->value('submission_type'))->toBe(SubmissionKind::CommunityService);
 });
 
 it('spesifikasi melewati entri tanpa kunci dan memakai kunci bila label kosong', function () {

@@ -1,0 +1,7 @@
+# Override khusus nyala pertama: memulihkan dump v1 ke volume kosong. Dipakai hanya bersama compose.yml:
+#   LEGACY_DUMP=/path/absolut/simpas.sql docker compose -f compose.yml -f compose.restore.yml up -d --wait legacy-db
+# Tanpa LEGACY_DUMP, perintah ini gagal dengan keras.
+services:
+  legacy-db:
+    volumes:
+      - ${LEGACY_DUMP:?isi LEGACY_DUMP dengan path absolut dump v1}:/docker-entrypoint-initdb.d/simpas.sql:ro

@@ -64,3 +64,5 @@ keputusan sama berharganya dengan keputusan itu sendiri.
 | [0017](0017-vacuous-approval-only-when-configured.md)             | Persetujuan hampa hanya kalau dikonfigurasi begitu            | Digantikan 0018 |
 | [0018](0018-review-outcome-at-round-end-operator-approves.md)     | Hasil review dihitung di akhir putaran; persetujuan oleh Operator | Diterima |
 | [0019](0019-fase-template-jadwal-periode-form-evaluasi-berversi.md) | Fase sebagai template, jadwal milik periode, Form Evaluasi berversi | Diterima |
+| [0020](0020-migrasi-v1-menulis-keadaan-akhir.md)                  | Migrasi v1 menulis keadaan akhir tanpa `transitionTo()`       | Diterima |
+| [0021](0021-jawaban-pemilih-kolom-catatan-masukan.md)              | Jawaban pemilih kolom sebagai catatan masukan, kolom tetap sumber kebenaran | Diterima |

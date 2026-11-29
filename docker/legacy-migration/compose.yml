@@ -1,0 +1,38 @@
+# Lingkungan sementara migrasi data v1 (desain §6.1 dan §6.9). Dibuang dengan `down -v` setelah migrasi.
+name: simpas-legacy-migration
+
+services:
+  legacy-db:
+    image: mariadb:10.11
+    # Memori VM terbatas: batasi container dan buffer InnoDB.
+    mem_limit: 1g
+    command: ["--innodb-buffer-pool-size=256M"]
+    environment:
+      MARIADB_ROOT_PASSWORD: ${LEGACY_DB_PASSWORD:-legacy}
+      MARIADB_DATABASE: simpas_v1
+    ports:
+      - "127.0.0.1:33061:3306"
+    volumes:
+      - legacy-db-data:/var/lib/mysql
+    # Lewat TCP, bukan socket: selama pemulihan dump, entrypoint menjalankan server sementara dengan
+    # --skip-networking, jadi cek ini baru lolos setelah pemulihan selesai dan server asli menyala.
+    # Database kosong (dump belum dipulihkan) tetap gagal karena tabel users tidak ada; pakai
+    # `up -d --wait` supaya kedua hal itu terlihat. start_period panjang supaya pemulihan yang lambat
+    # tidak dianggap gagal.
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb --protocol=tcp -h127.0.0.1 -uroot -p$$MARIADB_ROOT_PASSWORD simpas_v1 -e 'select 1 from users limit 1'"]
+      interval: 10s
+      retries: 3
+      start_period: 15m
+
+  runner:
+    build: .
+    # Nama tetap: scripts/staging/migrate-v1.sh menjalankan image ini dengan `docker run` (B39).
+    image: simpas-legacy-migration-runner
+    network_mode: host
+    working_dir: /app
+    volumes:
+      - ../..:/app
+
+volumes:
+  legacy-db-data:

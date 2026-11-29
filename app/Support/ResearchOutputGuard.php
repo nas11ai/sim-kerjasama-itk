@@ -85,15 +85,14 @@ final class ResearchOutputGuard
             return;
         }
 
-        $actual = $submission->submissionType()?->name;
-
-        if ($actual === $restrictedTo) {
+        // B32 — golongan, bukan nama: nama jenis pengajuan bebas ("Pengabdian", "Pengmas Kemitraan 2026").
+        if ($submission->submissionType()?->kind === $restrictedTo) {
             return;
         }
 
         throw ValidationException::withMessages([
             'output_type' => 'Tipe "'.$definition->name.'" hanya tersedia untuk pengajuan '
-                .$restrictedTo.'.',
+                .$restrictedTo->label().'.',
         ]);
     }
 

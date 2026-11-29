@@ -26,6 +26,7 @@ use Spatie\ModelStates\HasStates;
  * @property int $form_id
  * @property int $submitted_by
  * @property int|null $parent_submission_id
+ * @property int|null $legacy_id
  * @property int|null $form_phase_detail_id
  * @property int|null $submission_period_id
  * @property string|null $rejection_reason
@@ -322,7 +323,7 @@ class FormSubmission extends Model
     }
 
     /**
-     * BR-RO-02 — jenis pengajuan (Research / CommunityService), diturunkan lewat
+     * BR-RO-02 — jenis pengajuan (golongannya Research / CommunityService di `kind`), diturunkan lewat
      * skema, bukan kolom: salinannya akan jadi sumber kedua yang bisa menyimpang.
      * Pengajuan tanpa skema memang tidak punya jenis.
      */
