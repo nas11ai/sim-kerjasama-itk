@@ -61,6 +61,29 @@ it('rejects dates that are not an exact calendar date', function (string $value)
     'jam saja' => '07:30:00',
 ]);
 
+// B29 f — DATETIME(n) MariaDB dan pemisah ISO `T` dibaca, tetap dengan pemeriksaan balik yang ketat.
+it('[B29] reads fractional seconds and a T separator', function (string $value, string $expected) {
+    $d = LegacyRow::of('t', (object) ['id' => 1, 'd' => $value])->utcDateTime('d');
+
+    expect($d->format('Y-m-d H:i:s.u'))->toBe($expected);
+})->with([
+    'pecahan tiga digit' => ['2024-02-20 04:11:55.123', '2024-02-20 12:11:55.123000'],
+    'pecahan enam digit' => ['2024-02-20 04:11:55.000001', '2024-02-20 12:11:55.000001'],
+    'pemisah T' => ['2024-02-20T04:11:55', '2024-02-20 12:11:55.000000'],
+    'pemisah T dan pecahan' => ['2024-02-20T04:11:55.5', '2024-02-20 12:11:55.500000'],
+]);
+
+it('[B29] still rejects timestamps outside the MariaDB forms', function (string $value) {
+    expect(fn () => LegacyRow::of('t', (object) ['id' => 1, 'd' => $value])->utcDateTime('d'))
+        ->toThrow(InvalidLegacyValue::class, 't#1.d: bukan tanggal');
+})->with([
+    'zona waktu' => '2024-02-20T04:11:55Z',
+    'titik tanpa pecahan' => '2024-02-20 04:11:55.',
+    'pecahan tujuh digit' => '2024-02-20 04:11:55.1234567',
+    'hari melewati bulan dengan T' => '2024-02-30T10:00:00',
+    'tanpa detik' => '2024-02-20 04:11',
+]);
+
 it('reads a date-only column at midnight', function () {
     $d = LegacyRow::of('t', (object) ['id' => 1, 'd' => '2024-02-20'])->localDateTime('d');
 
