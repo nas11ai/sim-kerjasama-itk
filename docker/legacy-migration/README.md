@@ -119,10 +119,15 @@ lalu `luaran`, `pengumuman`, `aktivitas` (MIG-5), dan terakhir `tindak-lanjut` (
 Langkah menulis lewat `DB::table()` tanpa Action, event, atau notifikasi (ADR 0020), jadi tidak ada email terkirim.
 Password lama tetap berlaku karena hash bcrypt v1 disalin apa adanya; pengguna masuk lewat form login v2.
 
-**Berkas isian pemilik.** `database/legacy/schemes.php` memuat batas dana, anggota (0 = tidak dibatasi), dan durasi
-untuk tiap skema AKTIF v1; entri yang masih `null` menghentikan langkah `skema` dengan daftar id.
-`database/legacy/rules.php` memuat keputusan per baris (`skip`/`fix`), dipakai antara lain untuk 3 NIDN ganda
-(langkah `profil` berhenti dengan daftar id bila belum diputuskan). Kedua berkas hanya berisi id, tanpa data pribadi.
+**Berkas isian pemilik.** `database/legacy/schemes.php` boleh kosong (bawaan repo): batas setiap skema diturunkan dari
+dump saat migrasi (`DerivedSchemeLimits`, keputusan pemilik P1). Anggota = `jumlah_anggota` kategori v1 terbaru yang memuat
+skema (di v1 tidak menghitung ketua, sama dengan `research_members` v2), selain itu anggota terbanyak pengajuannya; dana =
+dana terbesar yang pernah diajukan di skema itu (skema aktif tanpa pengajuan: plafon terbesar jenis pengajuannya); durasi
+12 bulan. Entri di berkas menimpa turunan untuk satu skema; hanya skema aktif tanpa pengajuan maupun kategori yang
+menghentikan langkah `skema`. Diturunkan saat jalan, bukan disalin ke berkas, supaya dump hari pindah (skema atau pengajuan
+baru) tidak membuat langkah berhenti. Sesudah go-live batas diubah lewat Konfigurasi Skema.
+`database/legacy/rules.php` memuat keputusan per baris (`skip`/`fix`); kini berisi tiga perbaikan NIDN ganda (P2: NIDN
+tetap pada akun yang terakhir dipakai login, duplikatnya dikosongkan). Kedua berkas hanya berisi id, tanpa data pribadi.
 Semua isian dan keputusan pemilik terkumpul di [`docs/plans/keputusan-pemilik.md`](../../docs/plans/keputusan-pemilik.md).
 
 **Keputusan builder (pemilik boleh membalik):**
@@ -136,7 +141,9 @@ Semua isian dan keputusan pemilik terkumpul di [`docs/plans/keputusan-pemilik.md
    (`user_without_profile`).
 5. Reviewer semuanya `internal`; satu reviewer per orang, masa tugas dari tahun terkecil sampai tahun Aktif terbesar
    (turunan dilaporkan `derived_value`); semua id baris v1 orang itu dipetakan ke satu reviewer v2.
-6. Skema berkode `V1-<id>`; skema nonaktif tanpa baris di `schemes.php` memakai nilai turunan pengajuan v1 (`derived_value`).
+6. Skema berkode `V1-<id>`; skema tanpa baris di `schemes.php` memakai batas turunan di atas (`derived_value`). Jenis
+   pengajuan mendapat golongan `kind` dari awal namanya (Penelitian/Riset = `research`; Pengabdian/Pengmas/Abdimas =
+   `community_service`; nama lain seperti BIMA kosong dan dilaporkan), dibaca BR-RO-02 (B32).
 7. TKT yang diizinkan skema = gabungan rentang v1 ("4-6" menjadi 4, 5, 6; "-" berarti tidak ada).
 8. Email dikecilkan (login v2 membedakan huruf besar kecil; temuan `derived_value` "email dikecilkan"); dua pengguna yang
    bertabrakan setelah dikecilkan menghentikan langkah `pengguna` dengan daftar id. Arsip `users` membuang `password`, `remember_token`, `last_session_id`, `session_expires_at`.
@@ -172,10 +179,14 @@ Delapan langkah sesudah MIG-2, semuanya lewat `DB::table()` (ADR 0020):
 | `anggota`, `mahasiswa`, `mitra` | `research_members`, `student_members`, mitra pengajuan. |
 | `rab`, `target-luaran` | `budget_line_items` dan target luaran. |
 
-**Berkas tanggal.** `database/legacy/period_dates.php` memuat Batas Evaluasi, Batas Revisi, Batas Akhir, dan tanggal tiap
-siklus monev untuk enam periode v1 yang masih aktif (#24, #25, #27, #28, #29, #32). Hanya id, tanpa data pribadi. Nilai
-yang masih `null` menghentikan langkah `periode` dengan daftar id dan kunci yang kosong (tugas P9 di
-[`keputusan-pemilik.md`](../../docs/plans/keputusan-pemilik.md)). Periode tidak aktif tidak perlu: tanggalnya diturunkan.
+**Berkas tanggal.** `database/legacy/period_dates.php` boleh kosong (bawaan repo). Tanpa entri, kalender setiap periode
+diturunkan dari v1 (`PeriodCalendar::fromV1`, keputusan pemilik P9): Batas Pengiriman = `close_time`, tenggat lain =
+`last_progress_time`, persis seperti gerbang v1; periode aktif dilaporkan `derived_value`. Periode ber-`can_update_luaran`
+(v1 #6 dan #7) tetap menerima laporan monev dan unggah luaran sesudah akhirnya seperti di v1, jadi kedua langkah itu dibuka
+sampai 31 Desember tahun sesudah migrasi dijalankan (dilaporkan `derived_value`; v1 tidak pernah menerima evaluasi proposal
+maupun perbaikan revisi sesudah akhir periode, jadi keduanya tetap di akhir periode). Entri di berkas menimpa kalender
+turunan untuk satu periode aktif dan harus lengkap: kunci yang kosong menghentikan langkah `periode`. Sesudah go-live
+tenggat digeser lewat Perpanjang Periode.
 Tanggal yang salah urut menurut cek kesiapan v2 (BR-FE-36) juga menghentikan jalan dengan pesan
 `submission_periods#<id>.<kunci>: tidak boleh lebih awal dari ...`, misalnya Batas Evaluasi sebelum Batas Pengiriman.
 
@@ -352,7 +363,7 @@ Tiga langkah sesudah `penilaian-monev`, semuanya lewat `DB::table()` (ADR 0020),
    `legacy_files.target_disk` mencatat disknya.
 9. Pemeriksa invarian: pelanggaran membuat `legacy:verify` keluar 1. Pengecualian yang diterima tetap dilaporkan per id
    (`accepted_exception`): ADR 0020 butir 3 (diputus tanpa reviewer), BR-SM-01 v1 (desain §5 butir 7), isian file wajib yang
-   filenya tidak tersalin, isian wajib luaran tanpa sumber v1, BR-RO-04 tanpa file v1, PKS pada Penelitian (B32), pengusul
+   filenya tidak tersalin, isian wajib luaran tanpa sumber v1, BR-RO-04 tanpa file v1, PKS pada Penelitian (P15), pengusul
    nonaktif pada pengajuan yang sudah diputus. Isian wajib luaran yang kosong diterima hanya bila kuncinya tidak punya kolom
    sumber menurut mapper tabelnya (`OutputMapper::unsourcedKeys()`, "isian wajib tanpa sumber v1"), atau bila langkah `luaran`
    melaporkan `invalid_value` untuk baris v1 itu ("nilai v1 kosong atau tidak sah, dikosongkan", keputusan builder 4); kunci terpetakan yang
@@ -377,21 +388,15 @@ menghalangi. Tabel v1 yang kosong dicatat "tidak diperiksa".
 
 **Batasan yang diketahui:**
 
-- Baris file anak (`intellectual_property_files`, `prototype_files`) tidak melewati `RuleSkip` maupun `rules->apply()`;
-  `post_files` menghormati `skip` tetapi tidak `fix`. Aturan untuk baris itu ditulis pada baris induknya.
-- `legacy:verify` tidak menerapkan `fix` RuleBook pada sisi v1 rekonsiliasi dana dan status. `rules.php` saat ini hanya
-  memperbaiki `schemes` dan `user_profiles`, jadi belum berpengaruh.
 - `FILTER_VALIDATE_URL` menolak sebagian URL yang dipakai orang: pada latihan, 4 URL artikel `http(s)://` yang memuat spasi
   dikosongkan (`invalid_value`); baris utuhnya tetap di `legacy_records`.
 - Rekonsiliasi hitungan baris menghitung baris bertemuan lewati sebagai dilewati hanya bila baris itu tidak tertulis ke v2
   (tidak ada di `legacy_id_maps`, dan untuk pengajuan juga tidak ada `form_submissions.legacy_id`). Pasangan yang langkahnya
-  tidak mencatat peta id memakai temuan apa adanya, dan `invalid_value` hanya dihitung di `rab` dan `target-luaran`, tempat
-  kode itu juga dipakai untuk baris yang dilewati. Di `rab` baris RAB yang tertulis dengan `invalid_value` (total tidak sama
-  dengan volume x harga, teks dipotong) masih bisa menutupi baris yang hilang tanpa temuan di pasangan yang sama.
+  tidak mencatat peta id memakai temuan apa adanya, dan `invalid_value` hanya dihitung di `target-luaran`, tempat kode itu
+  juga dipakai untuk baris yang dilewati. `rab` kini mencatat peta id setiap baris tertulis (B37), jadi baris RAB tertulis
+  bertemuan tidak bisa menutupi baris yang hilang.
   `post_files` hanya dijelaskan oleh `orphan_reference`, `skipped_by_rule`, `inactive_row`, `missing_file`, dan
   `rejected_file`.
-- Pemeriksa isian luaran mencocokkan temuan `invalid_value` per baris (tabel dan id), bukan per kolom: baris v1 dengan satu
-  kolom tidak sah bisa menutupi kunci terpetakan kedua yang kosong pada baris yang sama.
 
 **Latihan MIG-5 2026-11-29 pada dump asli** (target `simpas_migrasi` kosong, storage v1 berupa direktori kosong; batas
 skema, tanggal periode, dan tiga aturan NIDN hanya nilai sementara yang tidak di-commit): `legacy:migrate` kode keluar 0,
@@ -424,6 +429,17 @@ pernah ditulis (setiap pengajuan terkirim melanggar BR-SM-02 dan pengajuan Perlu
 builder MIG-3 butir 3), dan latihan menemukan bahwa nama jenis jurnal di dump adalah "Jurnal Internasional" dan "Jurnal
 Nasional", sehingga ke-296 publikasi kehilangan `journal_type`. Penyalinan file luaran dan lampiran belum dilatih pada
 storage v1 asli (P4); latihan resmi di staging menunggu P13.
+
+**Latihan sisa migrasi 2026-11-29 pada dump asli** (target `simpas_migrasi` kosong, storage v1 berupa direktori kosong
+dengan `private/` dan `public/books/`; **tanpa nilai sementara**: `schemes.php` dan `period_dates.php` kosong, `rules.php`
+berisi tiga perbaikan NIDN yang di-commit): `legacy:migrate` kode keluar 0, 62 detik; `legacy:verify` kode keluar 0,
+21 detik. Batas 21 skema aktif diturunkan (anggota 8 untuk kategori All Skema 2026, 10 untuk Mandiri dan Kemitraan, 3 untuk
+Pascasarjana), kalender enam periode aktif dan periode #6, #7 (`can_update_luaran`) diturunkan, 7 komponen RAB bawaan
+dinonaktifkan (`retired_reference`), tidak ada lagi `duplicate_nidn`, golongan jenis BIMA dilaporkan kosong. RAB 27.403
+baris ke 27.403 dengan peta id lengkap. 10 file buku kini `missing_file` (storage kosong), bukan `rejected_file`.
+Pemeriksaan: tanpa kegagalan, pelanggaran invarian, atau selisih tanpa penjelasan; `accepted_exception` 1.015,
+`owner_sample` 25, 5 tabel v1 kosong dalam satu baris "tidak diperiksa". `invarian-akses` 5,3 detik dengan 3.652 kueri
+(tetap memanggil `isAccessibleBy()` yang sebenarnya, B38).
 
 ## Mengambil data v1
 
