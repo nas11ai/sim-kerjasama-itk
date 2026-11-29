@@ -382,8 +382,13 @@ menghalangi. Tabel v1 yang kosong dicatat "tidak diperiksa".
   memperbaiki `schemes` dan `user_profiles`, jadi belum berpengaruh.
 - `FILTER_VALIDATE_URL` menolak sebagian URL yang dipakai orang: pada latihan, 4 URL artikel `http(s)://` yang memuat spasi
   dikosongkan (`invalid_value`); baris utuhnya tetap di `legacy_records`.
-- Rekonsiliasi hitungan baris menghitung `invalid_value` sebagai kode lewati, jadi baris yang tertulis dengan `invalid_value`
-  bisa menutupi satu baris yang hilang tanpa temuan di pasangan langkah dan tabel yang sama.
+- Rekonsiliasi hitungan baris menghitung baris bertemuan lewati sebagai dilewati hanya bila baris itu tidak tertulis ke v2
+  (tidak ada di `legacy_id_maps`, dan untuk pengajuan juga tidak ada `form_submissions.legacy_id`). Pasangan yang langkahnya
+  tidak mencatat peta id memakai temuan apa adanya, dan `invalid_value` hanya dihitung di `rab` dan `target-luaran`, tempat
+  kode itu juga dipakai untuk baris yang dilewati. Di `rab` baris RAB yang tertulis dengan `invalid_value` (total tidak sama
+  dengan volume x harga, teks dipotong) masih bisa menutupi baris yang hilang tanpa temuan di pasangan yang sama.
+  `post_files` hanya dijelaskan oleh `orphan_reference`, `skipped_by_rule`, `inactive_row`, `missing_file`, dan
+  `rejected_file`.
 - Pemeriksa isian luaran mencocokkan temuan `invalid_value` per baris (tabel dan id), bukan per kolom: baris v1 dengan satu
   kolom tidak sah bisa menutupi kunci terpetakan kedua yang kosong pada baris yang sama.
 - File buku v1 tersimpan di `books/<waktu>_<nama asli>`, di luar `private/`, dan namanya memuat spasi. Aturan jalur file

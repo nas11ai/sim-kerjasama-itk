@@ -80,14 +80,8 @@ final readonly class MigrateReportJson
     }
 
     /**
-     * Baris sumber berbeda yang dilewati dengan temuan; temuan tanpa id (ringkasan) tidak dihitung.
-     */
-    public function skippedIds(string $step, string $sourceTable): int
-    {
-        return count($this->findingIds($step, $sourceTable, CountPairs::SKIP_CODES));
-    }
-
-    /**
+     * Id sumber berbeda yang punya temuan dengan salah satu kode; temuan tanpa id (ringkasan) tidak dihitung.
+     *
      * @param  list<FindingCode>  $codes
      * @return array<int, true> id sumber
      */

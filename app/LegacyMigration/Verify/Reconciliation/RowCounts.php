@@ -11,7 +11,8 @@ use App\LegacyMigration\Verify\VerifyContext;
 
 /**
  * Desain §6.7 — setiap hitungan legacy:migrate ikut laporan verify; untuk pasangan satu-satu, baris sumber yang
- * tidak sampai ke target dan tidak dijelaskan temuan lewati ditagih. Selisih negatif hanya tampil di tabel.
+ * tidak sampai ke target dan tidak dijelaskan temuan lewati pada baris yang tidak tertulis ditagih. Selisih negatif
+ * hanya tampil di tabel.
  */
 final class RowCounts implements VerifyCheck
 {
@@ -29,7 +30,7 @@ final class RowCounts implements VerifyCheck
             if (!CountPairs::isOneToOne($count['step'], $count['source_table'])) {
                 continue;
             }
-            $lost = $count['source_rows'] - $count['target_rows'] - $c->migrate->skippedIds($count['step'], $count['source_table']);
+            $lost = $count['source_rows'] - $count['target_rows'] - SkippedRows::count($c->migrate, $count['step'], $count['source_table']);
             if ($lost > 0) {
                 $c->report->add(new Finding(self::NAME, FindingCode::UnexplainedDifference, $count['source_table'], null, "{$lost} baris {$count['source_table']} hilang tanpa temuan"));
             }
