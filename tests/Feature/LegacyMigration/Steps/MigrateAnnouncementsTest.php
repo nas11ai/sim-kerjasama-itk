@@ -181,3 +181,14 @@ it('reports active attachments of skipped or missing posts', function () {
     expect(DB::table('announcement_files')->count())->toBe(0)
         ->and(ids($context->report, FindingCode::OrphanReference))->toBe([4, 3, 1, 2]);
 });
+
+it('keeps a post with a blank title and reports it', function (?string $title) {
+    migrateAnnouncementsFixture();
+    migrateAnnouncementsPost(3, ['judul' => $title]);
+
+    $context = migrateAnnouncementsRun();
+
+    $invalid = $context->report->findingsOf(FindingCode::InvalidValue);
+    expect(DB::table('announcements')->pluck('title')->all())->toBe([''])
+        ->and(array_map(static fn ($finding): string => "{$finding->reference()}: {$finding->detail}", $invalid))->toBe(['posts#3: judul: kosong di v1']);
+})->with(['spasi' => ['   '], 'null' => [null]]);

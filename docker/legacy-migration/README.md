@@ -342,7 +342,8 @@ Tiga langkah sesudah `penilaian-monev`, semuanya lewat `DB::table()` (ADR 0020),
    file anak tertuanya, selain itu `updated_at` pengajuan v2 (`derived_value`).
 6. File luaran: `original_name = "Bukti {label} {n}.{ext}"` (label Artikel, Seminar, Buku, PKS, HKI, Prototipe; n mulai 1
    per luaran), `size` dari salinan. File yang tidak tersalin tidak membuat baris `research_output_files`.
-7. Pengumuman: `type = public`, `created_by` = pengguna v2 penulis post, `title` lewat `ColumnText::fit()`, `content` =
+7. Pengumuman: `type = public`, `created_by` = pengguna v2 penulis post, `title` lewat `ColumnText::fit()` (judul kosong
+   tetap kosong dan dilaporkan `invalid_value` "judul: kosong di v1"; post-nya tetap dipindah), `content` =
    `AnnouncementHtml::sanitize(isi)`, tanpa target peran. Post yang di v1 tidak tampil (status Tidak Aktif atau tanpa file
    Aktif) mendapat `expired_at` = `updated_at` (`derived_value`), sehingga tersembunyi dari pembaca tetapi tetap ada di layar
    kelola.

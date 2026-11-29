@@ -67,7 +67,7 @@ final class MigrateAnnouncements implements Step
         }
         $hidden && $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'posts', $post->id(), 'expired_at diisi dari updated_at: post tidak tampil di v1'));
         $id = DB::table('announcements')->insertGetId([
-            'title' => $text->fit($post, 'announcements.title', trim($post->nullableString('judul') ?? '')),
+            'title' => $this->title($context, $text, $post),
             'content' => AnnouncementHtml::sanitize($post->nullableString('isi') ?? ''),
             'type' => 'public',
             'expired_at' => $hidden ? ($post->utcDateTime('updated_at') ?? $post->utcDateTime('created_at')) : null,
@@ -78,6 +78,19 @@ final class MigrateAnnouncements implements Step
         $context->ids->record('posts', $post->id(), 'announcements', $id);
 
         return $id;
+    }
+
+    /**
+     * Keputusan builder MIG-5 butir 4: judul kosong tidak ditebak; post tetap dipindah dan dilaporkan.
+     */
+    private function title(MigrationContext $context, ColumnText $text, LegacyRow $post): string
+    {
+        $title = trim($post->nullableString('judul') ?? '');
+        if ($title === '') {
+            $context->report->add(new Finding(self::NAME, FindingCode::InvalidValue, 'posts', $post->id(), 'judul: kosong di v1'));
+        }
+
+        return $text->fit($post, 'announcements.title', $title);
     }
 
     /**
