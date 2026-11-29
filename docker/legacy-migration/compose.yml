@@ -27,6 +27,8 @@ services:
 
   runner:
     build: .
+    # Nama tetap: scripts/staging/migrate-v1.sh menjalankan image ini dengan `docker run` (B39).
+    image: simpas-legacy-migration-runner
     network_mode: host
     working_dir: /app
     volumes:

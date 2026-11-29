@@ -170,6 +170,18 @@ jobs:
             - name: NPM audit
               run: npm audit --audit-level=high
 
+    # B39 — skrip staging (migrasi v1, deploy, reset data) diperiksa shellcheck dan diuji dengan docker palsu.
+    scripts:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Shellcheck
+              run: shellcheck -x scripts/staging/*.sh tests/scripts/*.sh
+
+            - name: Uji skrip migrasi v1
+              run: bash tests/scripts/migrate-v1-test.sh
+
     frontend:
         runs-on: ubuntu-latest
         steps:

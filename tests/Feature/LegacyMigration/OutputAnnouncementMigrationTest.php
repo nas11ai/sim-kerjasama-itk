@@ -107,10 +107,14 @@ function outputAnnouncementPosts(): void
  */
 function outputAnnouncementVerifyFindings(): array
 {
-    $json = collect(Storage::disk('local')->files('legacy-migration'))
+    $path = collect(Storage::disk('local')->files('legacy-migration'))
         ->first(fn (string $path): bool => str_starts_with($path, 'legacy-migration/verify-') && str_ends_with($path, '.json'));
+    // B39 — laporan yang tidak ada gagal dengan pesan jelas, bukan TypeError.
+    expect($path)->toBeString('laporan verify JSON tidak ditulis');
+    $report = json_decode(Storage::disk('local')->get($path) ?? '', true);
+    expect($report)->toBeArray('laporan verify JSON tidak terbaca');
 
-    return json_decode((string) Storage::disk('local')->get((string) $json), true)['findings'];
+    return $report['findings'];
 }
 
 it('shows the proposer their migrated outputs', function () {

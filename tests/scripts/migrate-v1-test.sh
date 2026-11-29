@@ -37,7 +37,7 @@ setup() {
         "$work/data/storage/private" "$work/data/storage/public/books"
     cp "$script_src" "$work/checkout/scripts/staging/migrate-v1.sh" 2> /dev/null || true
     touch "$work/checkout/storage/app/private/.gitignore" "$work/checkout/storage/app/public/.gitignore"
-    echo "SITE_HOST=staging.example.test" > "$work/checkout/.env"
+    printf 'APP_NAME=SIMPAS\nSITE_HOST=staging.example.test\n' > "$work/checkout/.env"
     echo "-- dump" > "$work/data/dump.sql"
     : > "$work/log"
 }
@@ -56,7 +56,7 @@ run() {
 }
 
 line_of() { grep -n -m1 -F -- "$1" "$work/log" | cut -d: -f1; }
-durations() { ls "$work"/checkout/storage/app/private/legacy-migration/durasi-*.txt 2> /dev/null | head -n 1; }
+durations() { find "$work/checkout/storage/app/private/legacy-migration" -maxdepth 1 -name 'durasi-*.txt' 2> /dev/null | head -n 1; }
 
 dump="$work/data/dump.sql"
 store="$work/data/storage"
@@ -95,7 +95,9 @@ grep -q -F -- "$store:/legacy-storage:ro" "$work/log" || fail "kasus 1: storage 
 grep -Eq "https://staging.example.test/[0-9a-f]{32}" "$work/out" || fail "kasus 1: URL bypass tidak dicetak"
 url_at=$(grep -n -m1 -E "https://staging.example.test/[0-9a-f]{32}" "$work/out" | cut -d: -f1 || true)
 clear_at=$(grep -n -m1 -F "Tahap kosongkan-storage" "$work/out" | cut -d: -f1 || true)
-[[ -n "$url_at" && -n "$clear_at" ]] && ((url_at < clear_at)) || fail "kasus 1: URL bypass tidak dicetak sesudah tahap perawatan"
+if [[ -z "$url_at" || -z "$clear_at" ]] || ((url_at >= clear_at)); then
+    fail "kasus 1: URL bypass tidak dicetak sesudah tahap perawatan"
+fi
 [[ "$(stat -c %a "$work/checkout/storage/app/private/legacy-migration")" == 1777 ]] || fail "kasus 1: folder laporan bukan 1777 (sticky)"
 [[ -n "$(durations)" ]] || fail "kasus 1: berkas durasi tidak ada"
 grep -q "verify" "$work"/checkout/storage/app/private/legacy-migration/durasi-*.txt || fail "kasus 1: durasi tahap verify tidak tercatat"
@@ -179,11 +181,21 @@ if grep -q "legacy:" "$work/log"; then fail "kasus 7: perintah legacy tetap jala
 
 # Kasus 8: .env tanpa SITE_HOST menampilkan pesan, bukan keluar diam-diam karena pipefail.
 setup
-echo "APP_ENV=staging" > "$work/checkout/.env"
+printf 'APP_NAME=SIMPAS\nAPP_ENV=staging\n' > "$work/checkout/.env"
 run "staging.example.test" "$dump" "$store"
 [[ "$(cat "$work/code")" != 0 ]] || fail "kasus 8: tanpa SITE_HOST diterima"
 grep -qF "SITE_HOST di .env kosong" "$work/out" || fail "kasus 8: pesan SITE_HOST tidak tampil: $(cat "$work/out")"
 [[ ! -s "$work/log" ]] || fail "kasus 8: docker dipanggil tanpa SITE_HOST"
+
+# Kasus 8b (P7): APP_NAME bawaan Laravel atau kosong ditolak sebelum docker, karena nama itu menjadi pengirim email.
+for app_name in "APP_NAME=Laravel" "APP_NAME=" ""; do
+    setup
+    printf '%s\nSITE_HOST=staging.example.test\n' "$app_name" > "$work/checkout/.env"
+    run "staging.example.test" "$dump" "$store"
+    [[ "$(cat "$work/code")" != 0 ]] || fail "kasus 8b: '$app_name' diterima"
+    grep -qF "APP_NAME" "$work/out" || fail "kasus 8b: pesan APP_NAME tidak tampil untuk '$app_name'"
+    [[ ! -s "$work/log" ]] || fail "kasus 8b: docker dipanggil untuk '$app_name'"
+done
 
 # Kasus 9: checkout yang dibuka lewat symlink tetap menolak data di dalamnya.
 setup

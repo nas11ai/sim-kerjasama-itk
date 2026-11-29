@@ -53,6 +53,13 @@ if [[ -z "$site_host" ]]; then
     exit 1
 fi
 
+# P7: APP_NAME menjadi nama pengirim email (MAIL_FROM_NAME) dan judul tab; bawaan Laravel tidak boleh sampai ke pengguna.
+app_name=$( (grep -E '^APP_NAME=' .env || true) | tail -n 1 | cut -d= -f2- | sed -E "s/^(['\"])(.*)\1$/\2/")
+if [[ -z "$app_name" || "$app_name" == "Laravel" ]]; then
+    echo "APP_NAME di .env kosong atau masih 'Laravel'; isi APP_NAME=SIMPAS dulu (nama pengirim email)." >&2
+    exit 1
+fi
+
 echo "Database dan berkas unggahan di $site_host akan dihapus lalu diisi ulang dari dump v1."
 read -r -p "Ketik ulang nama host untuk melanjutkan: " answer
 
@@ -64,7 +71,7 @@ fi
 legacy_compose=docker/legacy-migration/compose.yml
 legacy_restore=docker/legacy-migration/compose.restore.yml
 legacy_db_container=simpas-legacy-migration-legacy-db-1
-# Nama image yang diberi compose untuk layanan runner (proyek simpas-legacy-migration).
+# Nama image runner ditetapkan `image:` di docker/legacy-migration/compose.yml, bukan dari penamaan bawaan Compose (B39).
 runner_image=simpas-legacy-migration-runner
 
 compose() {

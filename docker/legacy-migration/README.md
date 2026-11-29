@@ -425,22 +425,30 @@ builder MIG-3 butir 3), dan latihan menemukan bahwa nama jenis jurnal di dump ad
 Nasional", sehingga ke-296 publikasi kehilangan `journal_type`. Penyalinan file luaran dan lampiran belum dilatih pada
 storage v1 asli (P4); latihan resmi di staging menunggu P13.
 
+## Mengambil data v1
+
+Satu-satunya tempat perintah pengambilan data v1 (B39); runbook hari pindah dan latihan menunjuk ke sini. `<server-v1>`,
+`<user>`, `<db-v1>`, dan path adalah placeholder: isi dengan nilai sebenarnya, jangan menuliskannya ke repo. Simpan hasilnya di
+luar checkout (mis. `/srv/migrasi-v1/`): dump dan storage berisi data pribadi.
+
+```bash
+mysqldump --single-transaction --routines <db-v1> > simpas.sql                                   # di server v1
+scp <user>@<server-v1>:simpas.sql /srv/migrasi-v1/simpas.sql                                      # di mesin migrasi
+rsync -a --delete <user>@<server-v1>:/path/simpas/storage/app/private/ /srv/migrasi-v1/storage-v1/private/
+rsync -a --delete <user>@<server-v1>:/path/simpas/storage/app/public/books/ /srv/migrasi-v1/storage-v1/public/books/
+```
+
+`scp` dan `rsync` berjalan di mesin migrasi dan hanya membaca dari v1; tidak ada yang dipasang atau dijalankan di server v1.
+Semua perintah boleh diulang; pada hari pindah cukup jalankan lagi. Baris `public/books` untuk file buku v1, yang tersimpan di
+disk public v1 (`books/<waktu>_<nama asli>`, B33). Hanya `public/books` yang disalin dari disk public: lampiran pengumuman v1 ada
+di `private/`, dan isi lain disk public v1 tidak dirujuk tabel mana pun.
+
 ## File v1
 
 Unggahan v1 (mis. foto profil) hidup di storage v1, bukan di database. Migrasi menyalinnya dari salinan
 hanya-baca, jadi runner tidak pernah menyentuh storage v1 yang asli.
 
-1. Di mesin migrasi, tarik storage dari server v1 (rsync berjalan di mesin migrasi dan membaca dari v1; tidak ada
-   yang dipasang atau dijalankan di server v1). Perintah ini bisa diulang; pada hari pindah cukup jalankan lagi:
-
-   ```bash
-   rsync -a --delete <user>@<server-v1>:/path/simpas/storage/app/private/ /path/lokal/storage-v1/private/
-   rsync -a --delete <user>@<server-v1>:/path/simpas/storage/app/public/books/ /path/lokal/storage-v1/public/books/
-   ```
-
-   Baris kedua untuk file buku v1, yang tersimpan di disk public v1 (`books/<waktu>_<nama asli>`, B33). Hanya
-   `public/books` yang disalin: lampiran pengumuman v1 ada di `private/`, dan isi lain disk public v1 tidak dirujuk
-   tabel mana pun.
+1. Tarik storage dari server v1 dengan dua perintah `rsync` di bagian [Mengambil data v1](#mengambil-data-v1).
 
 2. Pasang salinan itu ke runner hanya-baca dan tunjuk lewat env (mount `:ro` membuat sumber file tidak bisa ditulis):
 
