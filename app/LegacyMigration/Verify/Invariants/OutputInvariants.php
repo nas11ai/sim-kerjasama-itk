@@ -23,6 +23,8 @@ final class OutputInvariants implements VerifyCheck
 
     private const TABLE = 'research_outputs';
 
+    private OutputSources $sources;
+
     public function name(): string
     {
         return self::NAME;
@@ -31,6 +33,7 @@ final class OutputInvariants implements VerifyCheck
     public function run(VerifyContext $c): void
     {
         $findings = new InvariantFindings($c, self::NAME);
+        $this->sources = new OutputSources($c);
         $reasons = new OutputFileReasons(new FileGaps($c->source));
         $definitions = OutputTypeDefinition::query()->get()->keyBy('code');
         $outputs = ResearchOutput::query()
@@ -76,24 +79,45 @@ final class OutputInvariants implements VerifyCheck
     }
 
     /**
-     * BR-RO-09 — isian wajib yang v1 tidak punya kolom sumbernya dibiarkan kosong (keputusan builder 4), jadi kosong
-     * diterima; nilai yang terisi tetapi tidak valid adalah pelanggaran.
+     * BR-RO-09 — nilai yang terisi tetapi tidak valid adalah pelanggaran; isian kosong dipilah di blankKeys().
      */
     private function metadata(InvariantFindings $findings, ResearchOutput $output, OutputTypeDefinition $definition): void
     {
         $metadata = $output->metadata ?? [];
         $keys = self::problemKeys($definition, $metadata);
-        if ($keys === []) {
-            return;
-        }
-        $blank = array_filter($keys, static fn (string $key): bool => self::isBlank($metadata[$key] ?? null));
-        $list = implode(', ', $keys);
-        if (count($blank) === count($keys)) {
-            $findings->accepted(self::TABLE, $output->id, "BR-RO-09: isian wajib tanpa sumber v1: {$list}");
+        $filled = array_filter($keys, static fn (string $key): bool => !self::isBlank($metadata[$key] ?? null));
+        if ($filled !== []) {
+            $findings->violation(self::TABLE, $output->id, 'BR-RO-09: isian tidak valid: '.implode(', ', $keys));
 
             return;
         }
-        $findings->violation(self::TABLE, $output->id, "BR-RO-09: isian tidak valid: {$list}");
+        $this->blankKeys($findings, $output->id, $keys);
+    }
+
+    /**
+     * Keputusan builder 9: kosong diterima hanya bila kuncinya tanpa kolom sumber v1 (mapper) atau barisnya dilaporkan
+     * invalid_value (keputusan builder 4); kunci terpetakan yang kosong tanpa temuan itu berarti pemetaan rusak.
+     *
+     * @param  list<string>  $keys
+     */
+    private function blankKeys(InvariantFindings $findings, int $outputId, array $keys): void
+    {
+        $source = $this->sources->of($outputId);
+        $unsourced = array_values(array_intersect($keys, $source['unsourced']));
+        $mapped = array_values(array_diff($keys, $unsourced));
+        if ($unsourced !== []) {
+            $findings->accepted(self::TABLE, $outputId, 'BR-RO-09: isian wajib tanpa sumber v1: '.implode(', ', $unsourced));
+        }
+        if ($mapped === []) {
+            return;
+        }
+        $list = implode(', ', $mapped);
+        if ($source['invalid']) {
+            $findings->accepted(self::TABLE, $outputId, "BR-RO-09: nilai v1 tidak sah, dikosongkan: {$list}");
+
+            return;
+        }
+        $findings->violation(self::TABLE, $outputId, "BR-RO-09: isian wajib kosong tanpa temuan invalid_value: {$list}");
     }
 
     /**

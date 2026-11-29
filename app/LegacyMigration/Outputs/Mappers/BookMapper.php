@@ -32,6 +32,11 @@ final class BookMapper implements OutputMapper
         return 'file_path';
     }
 
+    public function unsourcedKeys(): array
+    {
+        return ['publisher', 'isbn'];
+    }
+
     public function map(LegacyRow $row): MappedOutput
     {
         $read = new OutputReader($row);

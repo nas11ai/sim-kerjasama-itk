@@ -53,6 +53,11 @@ final class IntellectualPropertyMapper implements HasChildFiles
         return 'intellectual_property_id';
     }
 
+    public function unsourcedKeys(): array
+    {
+        return ['registration_number', 'status'];
+    }
+
     public function map(LegacyRow $row): MappedOutput
     {
         $read = new OutputReader($row);

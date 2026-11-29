@@ -32,6 +32,11 @@ final class ArticleMapper implements OutputMapper
         return null;
     }
 
+    public function unsourcedKeys(): array
+    {
+        return ['journal_name', 'journal_type', 'doi'];
+    }
+
     public function map(LegacyRow $row): MappedOutput
     {
         $read = new OutputReader($row);

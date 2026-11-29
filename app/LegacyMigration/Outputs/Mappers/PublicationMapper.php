@@ -40,6 +40,11 @@ final class PublicationMapper implements OutputMapper
         return 'file_path_bukti';
     }
 
+    public function unsourcedKeys(): array
+    {
+        return ['doi'];
+    }
+
     public function map(LegacyRow $row): MappedOutput
     {
         $read = new OutputReader($row);

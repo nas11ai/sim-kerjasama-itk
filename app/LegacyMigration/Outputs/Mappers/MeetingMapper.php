@@ -32,6 +32,11 @@ final class MeetingMapper implements OutputMapper
         return 'file_path_bukti';
     }
 
+    public function unsourcedKeys(): array
+    {
+        return ['meeting_type'];
+    }
+
     public function map(LegacyRow $row): MappedOutput
     {
         $read = new OutputReader($row);

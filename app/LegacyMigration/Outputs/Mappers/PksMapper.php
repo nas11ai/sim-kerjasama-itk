@@ -32,6 +32,11 @@ final class PksMapper implements OutputMapper
         return 'file_path';
     }
 
+    public function unsourcedKeys(): array
+    {
+        return [];
+    }
+
     public function map(LegacyRow $row): MappedOutput
     {
         $read = new OutputReader($row);

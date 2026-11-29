@@ -43,6 +43,11 @@ final class PrototypeMapper implements HasChildFiles
         return 'prototype_id';
     }
 
+    public function unsourcedKeys(): array
+    {
+        return [];
+    }
+
     public function map(LegacyRow $row): MappedOutput
     {
         $read = new OutputReader($row);

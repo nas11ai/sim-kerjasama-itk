@@ -152,6 +152,18 @@ it('passes verification on a clean fixture', function () {
     expect(array_values($blocking))->toBe([])->and($exitCode)->toBe(0);
 });
 
+it('[BR-RO-09] fails verification when a mapped output key comes out blank', function () {
+    $this->artisan('legacy:migrate')->assertExitCode(0);
+    $output = ResearchOutput::query()->sole();
+    DB::table('research_outputs')->where('id', $output->id)->update(['metadata' => json_encode([...($output->metadata ?? []), 'title' => null], JSON_THROW_ON_ERROR)]);
+
+    $exitCode = Artisan::call('legacy:verify');
+
+    $violations = array_values(array_filter(outputAnnouncementVerifyFindings(), static fn (array $finding): bool => $finding['code'] === 'invariant_violation'));
+    expect(array_column($violations, 'detail'))->toBe(['BR-RO-09: isian wajib kosong tanpa temuan invalid_value: title'])
+        ->and($exitCode)->toBe(1);
+});
+
 it('archives every source table at most once', function () {
     $this->artisan('legacy:migrate')->assertExitCode(0);
 

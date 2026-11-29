@@ -1,7 +1,9 @@
 <?php
 
 use App\LegacyMigration\IdMap;
+use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
+use App\LegacyMigration\Report\MigrationReport;
 use App\LegacyMigration\Verify\Invariants\OutputInvariants;
 use App\Models\FormSubmission;
 use App\Models\Scheme;
@@ -53,6 +55,7 @@ it('accepts output keys v1 never stored but flags invalid ones', function () {
     $submission = outputInvariantsSubmission(70);
     outputInvariantsOutput($submission, 'article', outputInvariantsArticle());
     $blank = outputInvariantsOutput($submission, 'article', outputInvariantsArticle(null, null));
+    app(IdMap::class)->record('articles', 1, 'research_outputs', $blank);
     $invalid = outputInvariantsOutput($submission, 'article', outputInvariantsArticle(null, 'x'));
     outputInvariantsOutput(FormSubmission::factory()->create(['status' => Approved::class]), 'article', outputInvariantsArticle(null, 'x'));
 
@@ -62,6 +65,29 @@ it('accepts output keys v1 never stored but flags invalid ones', function () {
         "research_outputs#{$blank}: BR-RO-09: isian wajib tanpa sumber v1: journal_name, journal_type",
     ])->and(verifyLines($report, FindingCode::InvariantViolation))->toBe([
         "research_outputs#{$invalid}: BR-RO-09: isian tidak valid: journal_name, journal_type",
+    ]);
+});
+
+it('[BR-RO-09] accepts a blank key only without a v1 source or with an invalid_value finding', function () {
+    $submission = outputInvariantsSubmission(76);
+    $ids = app(IdMap::class);
+    $unsourced = outputInvariantsOutput($submission, 'article', outputInvariantsArticle(null, null));
+    $ids->record('articles', 2, 'research_outputs', $unsourced);
+    $lost = outputInvariantsOutput($submission, 'article', outputInvariantsArticle('Jurnal', null));
+    $ids->record('publication_histories', 2, 'research_outputs', $lost);
+    $emptied = outputInvariantsOutput($submission, 'article', [...outputInvariantsArticle(), 'year' => null]);
+    $ids->record('publication_histories', 5, 'research_outputs', $emptied);
+    $migrate = new MigrationReport;
+    $migrate->add(new Finding('luaran', FindingCode::InvalidValue, 'publication_histories', 5, 'tahun: dikosongkan'));
+    $migrate->add(new Finding('luaran', FindingCode::InvalidValue, 'articles', 2, 'url: dikosongkan'));
+
+    $report = legacyVerify(app(OutputInvariants::class), $migrate->toJson());
+
+    expect(verifyLines($report, FindingCode::AcceptedException))->toBe([
+        "research_outputs#{$unsourced}: BR-RO-09: isian wajib tanpa sumber v1: journal_name, journal_type",
+        "research_outputs#{$emptied}: BR-RO-09: nilai v1 tidak sah, dikosongkan: year",
+    ])->and(verifyLines($report, FindingCode::InvariantViolation))->toBe([
+        "research_outputs#{$lost}: BR-RO-09: isian wajib kosong tanpa temuan invalid_value: journal_type",
     ]);
 });
 
