@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# Uji scripts/staging/migrate-v1.sh dengan `docker` palsu. Tidak menyentuh Docker sungguhan.
+# Jalankan manual dari akar repo: bash tests/scripts/migrate-v1-test.sh
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+script_src="$repo/scripts/staging/migrate-v1.sh"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+failures=0
+fail() {
+    echo "GAGAL: $*" >&2
+    failures=$((failures + 1))
+}
+
+# docker palsu: mencatat argumen, sukses, kecuali argumen memuat $FAKE_DOCKER_FAIL.
+mkdir -p "$work/bin"
+cat > "$work/bin/docker" <<'FAKE'
+#!/usr/bin/env bash
+echo "$*" >> "$FAKE_LOG"
+if [[ -n "${FAKE_DOCKER_FAIL:-}" && "$*" == *"$FAKE_DOCKER_FAIL"* ]]; then
+    exit "${FAKE_DOCKER_FAIL_CODE:-1}"
+fi
+case "$1" in
+    inspect) echo "simpas_staging_default" ;;
+    compose) if [[ "$*" == *" ps -q "* ]]; then echo "fakecontainerid"; fi ;;
+esac
+exit 0
+FAKE
+chmod +x "$work/bin/docker"
+
+# Kerangka checkout dan data di luarnya, dibuat ulang untuk tiap kasus.
+setup() {
+    rm -rf "$work/checkout" "$work/data"
+    mkdir -p "$work/checkout/scripts/staging" "$work/checkout/storage/app/private" "$work/checkout/storage/app/public" \
+        "$work/data/storage/private"
+    cp "$script_src" "$work/checkout/scripts/staging/migrate-v1.sh" 2> /dev/null || true
+    touch "$work/checkout/storage/app/private/.gitignore" "$work/checkout/storage/app/public/.gitignore"
+    echo "SITE_HOST=staging.example.test" > "$work/checkout/.env"
+    echo "-- dump" > "$work/data/dump.sql"
+    : > "$work/log"
+}
+
+# run <stdin> <args...>: keluaran di $work/out, kode keluar di $work/code.
+run() {
+    local input=$1
+    shift
+    set +e
+    (
+        cd "$work/checkout"
+        PATH="$work/bin:$PATH" FAKE_LOG="$work/log" bash scripts/staging/migrate-v1.sh "$@" <<< "$input"
+    ) > "$work/out" 2>&1
+    echo $? > "$work/code"
+    set -e
+}
+
+line_of() { grep -n -m1 -F -- "$1" "$work/log" | cut -d: -f1; }
+durations() { ls "$work"/checkout/storage/app/private/legacy-migration/durasi-*.txt 2> /dev/null | head -n 1; }
+
+dump="$work/data/dump.sql"
+store="$work/data/storage"
+
+# Kasus 1: urutan perintah pada jalan sukses.
+setup
+run "staging.example.test" "$dump" "$store"
+[[ "$(cat "$work/code")" == 0 ]] || fail "kasus 1: kode keluar bukan 0: $(cat "$work/out")"
+prev=0
+for pattern in \
+    "exec -T app php artisan down --secret=" \
+    "stop queue scheduler" \
+    "find storage/app/private storage/app/public" \
+    "artisan migrate:fresh --force" \
+    "artisan db:seed --class=ReferenceDataSeeder --force" \
+    "legacy-migration/compose.yml down -v" \
+    "compose.restore.yml up -d --wait legacy-db" \
+    "network connect simpas_staging_default simpas-legacy-migration-legacy-db-1" \
+    "legacy-migration/compose.yml build runner" \
+    "php artisan legacy:profile" \
+    "php artisan legacy:migrate --report=" \
+    "php artisan legacy:verify --migrate-report="; do
+    n=$(line_of "$pattern" || true)
+    if [[ -z "$n" ]]; then
+        fail "kasus 1: perintah tidak ada: $pattern"
+        continue
+    fi
+    ((n > prev)) || fail "kasus 1: urutan salah di: $pattern"
+    prev=$n
+done
+last=$(tail -n 1 "$work/log")
+[[ "$last" == *"legacy-migration/compose.yml down -v" ]] || fail "kasus 1: perintah terakhir bukan down -v: $last"
+grep -q -- "-u 33:33" "$work/log" || fail "kasus 1: runner tidak memakai -u 33:33"
+grep -q -- "-e LEGACY_DB_HOST=simpas-legacy-migration-legacy-db-1" "$work/log" || fail "kasus 1: LEGACY_DB_HOST tidak diteruskan"
+grep -q -F -- "$store:/legacy-storage:ro" "$work/log" || fail "kasus 1: storage v1 tidak dipasang hanya-baca"
+grep -Eq "https://staging.example.test/[0-9a-f]{32}" "$work/out" || fail "kasus 1: URL bypass tidak dicetak"
+[[ -n "$(durations)" ]] || fail "kasus 1: berkas durasi tidak ada"
+grep -q "verify" "$work"/checkout/storage/app/private/legacy-migration/durasi-*.txt || fail "kasus 1: durasi tahap verify tidak tercatat"
+if grep -q "—" "$work/out"; then fail "kasus 1: keluaran memuat em dash"; fi
+
+# Kasus 2: tidak pernah menyalakan situs atau worker, juga saat gagal.
+for failing in "" "legacy:migrate" "legacy:verify"; do
+    setup
+    FAKE_DOCKER_FAIL="$failing" run "staging.example.test" "$dump" "$store"
+    if grep -Eq "artisan up|start queue|start scheduler" "$work/log"; then
+        fail "kasus 2 ($failing): menyalakan situs atau worker"
+    fi
+done
+
+# Kasus 3: tahap gagal menghentikan jalan, dilaporkan, dan container v1 tetap dibuang.
+setup
+FAKE_DOCKER_FAIL="legacy:migrate" run "staging.example.test" "$dump" "$store"
+[[ "$(cat "$work/code")" != 0 ]] || fail "kasus 3: kode keluar 0 padahal tahap gagal"
+if grep -q "legacy:verify" "$work/log"; then fail "kasus 3: verify tetap jalan setelah migrate gagal"; fi
+grep -qi "migrate" "$work/out" || fail "kasus 3: tahap yang gagal tidak disebut"
+[[ "$(tail -n 1 "$work/log")" == *"compose.yml down -v" ]] || fail "kasus 3: container v1 tidak dibuang"
+[[ -n "$(durations)" ]] || fail "kasus 3: berkas durasi tidak ditulis"
+
+# Kasus 4: verify keluar 1 dilaporkan sebagai masalah, tetapi URL bypass tetap dicetak.
+setup
+FAKE_DOCKER_FAIL="legacy:verify" run "staging.example.test" "$dump" "$store"
+[[ "$(cat "$work/code")" != 0 ]] || fail "kasus 4: kode keluar 0 padahal verifikasi bermasalah"
+grep -q "verifikasi menemukan masalah" "$work/out" || fail "kasus 4: pesan verifikasi tidak ada"
+grep -Eq "https://staging.example.test/[0-9a-f]{32}" "$work/out" || fail "kasus 4: URL bypass tidak dicetak"
+
+# Kasus 5: argumen salah ditolak tanpa menyentuh docker.
+setup
+run "staging.example.test"
+[[ "$(cat "$work/code")" != 0 ]] || fail "kasus 5: tanpa argumen diterima"
+[[ ! -s "$work/log" ]] || fail "kasus 5: docker dipanggil tanpa argumen"
+
+setup
+run "staging.example.test" "$work/data/tidak-ada.sql" "$store"
+[[ "$(cat "$work/code")" != 0 ]] || fail "kasus 5: dump tidak ada diterima"
+[[ ! -s "$work/log" ]] || fail "kasus 5: docker dipanggil untuk dump tidak ada"
+
+setup
+rm -rf "$work/data/storage/private"
+run "staging.example.test" "$dump" "$store"
+[[ "$(cat "$work/code")" != 0 ]] || fail "kasus 5: storage tanpa private diterima"
+[[ ! -s "$work/log" ]] || fail "kasus 5: docker dipanggil untuk storage tanpa private"
+
+setup
+mkdir -p "$work/checkout/salinan/storage/private"
+cp "$dump" "$work/checkout/salinan/dump.sql"
+run "staging.example.test" "$work/checkout/salinan/dump.sql" "$work/checkout/salinan/storage"
+[[ "$(cat "$work/code")" != 0 ]] || fail "kasus 5: data di dalam checkout diterima"
+[[ ! -s "$work/log" ]] || fail "kasus 5: docker dipanggil untuk data di dalam checkout"
+
+# Kasus 6: host salah ketik membatalkan tanpa menyentuh docker.
+setup
+run "host-lain.example.test" "$dump" "$store"
+[[ "$(cat "$work/code")" != 0 ]] || fail "kasus 6: host salah diterima"
+[[ ! -s "$work/log" ]] || fail "kasus 6: docker dipanggil padahal dibatalkan"
+
+if ((failures > 0)); then
+    echo "$failures pemeriksaan gagal." >&2
+    exit 1
+fi
+echo "Semua kasus lolos."

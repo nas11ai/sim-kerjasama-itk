@@ -317,6 +317,20 @@ hanya-baca, jadi runner tidak pernah menyentuh storage v1 yang asli.
    bukan direktori membuat jalan gagal di `persiapan`.
 4. Salinan storage berisi data pribadi: jangan simpan di dalam repo.
 
+## Latihan staging
+
+Latihan penuh yang terukur di VM staging dijalankan satu perintah dari akar checkout:
+
+```bash
+scripts/staging/migrate-v1.sh <dump.sql> <storage-v1-dir>
+```
+
+Skrip membuat database v2 segar, memulihkan dump ke container v1, menjalankan `legacy:profile`, `legacy:migrate`, dan
+`legacy:verify`, mencatat durasi tiap tahap, lalu membuang container v1. Situs dibiarkan dalam perawatan dan worker mati;
+URL bypass dicetak di akhir. Langkah lengkap, persiapan, dan hari pindah ada di
+[`docs/runbook/hari-pindah-migrasi-v1.md`](../../docs/runbook/hari-pindah-migrasi-v1.md). Ujinya dengan `docker` palsu:
+`bash tests/scripts/migrate-v1-test.sh`.
+
 ## Berhenti dan membuang
 
 Berhenti sementara (volume data tetap ada):
