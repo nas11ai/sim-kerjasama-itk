@@ -107,3 +107,32 @@ it('cuts an item or unit longer than the v2 column and reports it, keeping the f
         ->and($details)->toBe(['item_name dipotong ke 191 karakter', 'unit dipotong ke 191 karakter'])
         ->and($archived)->toContain($long);
 });
+
+it('[B37] maps every written line, also one with a reported total, and no skipped line', function () {
+    budgetLineFixture();
+    legacyInsert('submission_budget_plans', [
+        budgetLineRow(1),
+        budgetLineRow(2, ['total' => '2999']),
+        budgetLineRow(3, ['harga_satuan' => '1500.50']),
+        budgetLineRow(4, ['submission_id' => 11]),
+    ]);
+
+    budgetLineRun();
+
+    $mapped = DB::table('legacy_id_maps')->where('source_table', 'submission_budget_plans')->where('target_table', 'budget_line_items')
+        ->orderBy('source_id')->pluck('target_id', 'source_id')->all();
+    expect(array_keys($mapped))->toBe([1, 2])
+        ->and(DB::table('budget_line_items')->whereIn('id', $mapped)->orderBy('id')->pluck('item_name')->all())->toBe(['Item 1', 'Item 2'])
+        ->and(DB::table('budget_line_items')->where('id', $mapped[2])->value('total'))->toBe(2999);
+});
+
+it('[B37] leaves the id sequence ahead of the reserved ids', function () {
+    $submission = budgetLineFixture();
+    legacyInsert('submission_budget_plans', [budgetLineRow(1)]);
+
+    budgetLineRun();
+
+    $next = DB::table('budget_line_items')->insertGetId(['form_submission_id' => $submission->id, 'budget_component_id' => DB::table('budget_components')->value('id'),
+        'item_name' => 'Baru', 'unit' => 'buah', 'volume' => 1, 'unit_price' => 1, 'total' => 1, 'created_at' => now(), 'updated_at' => now()]);
+    expect($next)->toBeGreaterThan(DB::table('legacy_id_maps')->where('source_table', 'submission_budget_plans')->max('target_id'));
+});

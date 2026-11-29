@@ -37,6 +37,7 @@ final class CountPairs
     public const WRITTEN_MAPS = [
         'pengguna' => ['users' => 'users'],
         'pengajuan' => ['submissions' => 'form_submissions'],
+        'rab' => ['submission_budget_plans' => 'budget_line_items'],
         'revisi' => ['submission_revisions' => 'review_summaries', 'revision_fixes' => 'review_comments'],
         'luaran' => [
             'publication_histories' => 'research_outputs', 'articles' => 'research_outputs', 'meeting_histories' => 'research_outputs',
@@ -57,8 +58,8 @@ final class CountPairs
         FindingCode::InactiveRow,
     ];
 
-    /** Langkah tanpa peta id yang melewati baris dengan invalid_value (rupiah tidak bulat, jenis luaran tidak dikenal). */
-    private const INVALID_VALUE_SKIPS = ['rab', 'target-luaran'];
+    /** Langkah tanpa peta id yang melewati baris dengan invalid_value (jenis luaran tidak dikenal). */
+    private const INVALID_VALUE_SKIPS = ['target-luaran'];
 
     /** @var list<FindingCode> lampiran yang filenya tidak tersalin tidak membuat baris (keputusan builder MIG-5 butir 8) */
     private const POST_FILE_SKIP_CODES = [

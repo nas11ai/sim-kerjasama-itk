@@ -5,6 +5,7 @@ use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\MigrationReport;
 use App\LegacyMigration\Report\RowCount;
+use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\Verify\MigrateReportJson;
 use App\LegacyMigration\Verify\Reconciliation\RowCounts;
 use App\LegacyMigration\Verify\VerifyContext;
@@ -19,7 +20,7 @@ function rowCountsVerify(RowCount $count, Finding ...$findings): MigrationReport
         $migrate->add($finding);
     }
     $report = new MigrationReport('Laporan pemeriksaan migrasi v1');
-    app(RowCounts::class)->run(new VerifyContext(app(LegacySource::class), $report, MigrateReportJson::fromJson($migrate->toJson())));
+    app(RowCounts::class)->run(new VerifyContext(app(LegacySource::class), $report, MigrateReportJson::fromJson($migrate->toJson()), RuleBook::empty()));
 
     return $report;
 }
@@ -85,6 +86,7 @@ it('does not let a written invalid_value row explain a row lost without a findin
         ->toBe(["1 baris {$table} hilang tanpa temuan"]);
 })->with([
     'luaran' => ['luaran', 'books', 'research_outputs'],
+    'rab (B37)' => ['rab', 'submission_budget_plans', 'budget_line_items'],
     'pengguna' => ['pengguna', 'users', 'users'],
     'pengumuman' => ['pengumuman', 'posts', 'announcements'],
     'revisi' => ['revisi', 'revision_fixes', 'review_comments'],
@@ -114,6 +116,15 @@ it('treats a submission with a v2 legacy_id as written', function () {
     expect($report->findingsOf(FindingCode::UnexplainedDifference))->toHaveCount(1);
 });
 
+it('[B37] counts an unwritten rab row with invalid_value as skipped', function () {
+    $report = rowCountsVerify(
+        new RowCount('rab', 'submission_budget_plans', 2, 'budget_line_items', 1),
+        new Finding('rab', FindingCode::InvalidValue, 'submission_budget_plans', 1, 'harga_satuan atau total bukan rupiah bulat'),
+    );
+
+    expect($report->findings())->toBe([]);
+});
+
 it('reads invalid_value as skipped only in steps without an id map that skip with it', function (string $step, string $table, int $differences) {
     $report = rowCountsVerify(
         new RowCount($step, $table, 2, 'target', 1),
@@ -122,7 +133,6 @@ it('reads invalid_value as skipped only in steps without an id map that skip wit
 
     expect($report->findingsOf(FindingCode::UnexplainedDifference))->toHaveCount($differences);
 })->with([
-    'rab melewati baris rupiah tidak bulat' => ['rab', 'submission_budget_plans', 0],
     'target luaran melewati jenis tidak dikenal' => ['target-luaran', 'submission_outers', 0],
     'review tidak memakai invalid_value' => ['review', 'reviewer_submission_revisions', 1],
     'aktivitas tidak memakai invalid_value' => ['aktivitas', 'user_activity_logs', 1],

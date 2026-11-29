@@ -55,6 +55,20 @@ it('exits 0 when every difference is explained', function () {
     $this->artisan('legacy:verify')->assertExitCode(0);
 });
 
+it('[B37] records an invalid rules file as a failure and runs no check', function () {
+    Storage::disk('local')->put('legacy-migration/migrate-20261101-000000.json', verifyCommandMigrate(1)->toJson());
+    $databasePath = sys_get_temp_dir().'/legacy-verify-db-'.uniqid();
+    File::ensureDirectoryExists($databasePath.'/legacy');
+    File::put($databasePath.'/legacy/rules.php', '<?php return "bukan array";');
+    app()->useDatabasePath($databasePath);
+
+    $this->artisan('legacy:verify')->assertExitCode(1);
+
+    File::deleteDirectory($databasePath);
+    expect(verifyCommandMarkdown())->toContain('- berkas-aturan: ')
+        ->not->toContain('hilang tanpa temuan');
+});
+
 it('reads the newest migrate report by default', function () {
     Storage::disk('local')->put('legacy-migration/migrate-20261101-000000.json', verifyCommandMigrate(2)->toJson());
     Storage::disk('local')->put('legacy-migration/migrate-20261102-000000.json', verifyCommandMigrate(1)->toJson());

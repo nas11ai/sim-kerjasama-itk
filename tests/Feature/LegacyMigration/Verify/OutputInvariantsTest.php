@@ -80,8 +80,8 @@ it('[BR-RO-09] accepts a blank key only without a v1 source or with an invalid_v
     $emptied = outputInvariantsOutput($submission, 'article', [...outputInvariantsArticle(), 'year' => null]);
     $ids->record('publication_histories', 5, 'research_outputs', $emptied);
     $migrate = new MigrationReport;
-    $migrate->add(new Finding('luaran', FindingCode::InvalidValue, 'publication_histories', 5, 'tahun: dikosongkan'));
-    $migrate->add(new Finding('luaran', FindingCode::InvalidValue, 'articles', 2, 'url: dikosongkan'));
+    $migrate->add(new Finding('luaran', FindingCode::InvalidValue, 'publication_histories', 5, 'tahun: dikosongkan', column: 'tahun'));
+    $migrate->add(new Finding('luaran', FindingCode::InvalidValue, 'articles', 2, 'url: dikosongkan', column: 'url'));
 
     $report = legacyVerify(app(OutputInvariants::class), $migrate->toJson());
 
@@ -91,6 +91,40 @@ it('[BR-RO-09] accepts a blank key only without a v1 source or with an invalid_v
     ])->and(verifyLines($report, FindingCode::InvariantViolation))->toBe([
         "research_outputs#{$lost}: BR-RO-09: isian wajib kosong tanpa temuan invalid_value: journal_type",
     ]);
+});
+
+it('[B37] matches an invalid_value finding to the blank key of its own column only', function () {
+    $submission = outputInvariantsSubmission(77);
+    $ids = app(IdMap::class);
+    $other = outputInvariantsOutput($submission, 'article', [...outputInvariantsArticle(), 'journal_type' => null]);
+    $ids->record('publication_histories', 6, 'research_outputs', $other);
+    $own = outputInvariantsOutput($submission, 'article', [...outputInvariantsArticle(), 'journal_type' => null]);
+    $ids->record('publication_histories', 7, 'research_outputs', $own);
+    $migrate = new MigrationReport;
+    $migrate->add(new Finding('luaran', FindingCode::InvalidValue, 'publication_histories', 6, 'url: dikosongkan', column: 'url'));
+    $migrate->add(new Finding('luaran', FindingCode::InvalidValue, 'publication_histories', 7, 'journal_type_id: dikosongkan', column: 'journal_type_id'));
+
+    $report = legacyVerify(app(OutputInvariants::class), $migrate->toJson());
+
+    expect(verifyLines($report, FindingCode::InvariantViolation))->toBe([
+        "research_outputs#{$other}: BR-RO-09: isian wajib kosong tanpa temuan invalid_value: journal_type",
+    ])->and(verifyLines($report, FindingCode::AcceptedException))->toBe([
+        "research_outputs#{$own}: BR-RO-09: nilai v1 kosong atau tidak sah, dikosongkan: journal_type",
+    ]);
+});
+
+it('[B37] flags a required key stored as empty text instead of null', function () {
+    $submission = outputInvariantsSubmission(78);
+    $empty = outputInvariantsOutput($submission, 'article', [...outputInvariantsArticle(), 'journal_name' => '  ']);
+    app(IdMap::class)->record('publication_histories', 8, 'research_outputs', $empty);
+    $migrate = new MigrationReport;
+    $migrate->add(new Finding('luaran', FindingCode::InvalidValue, 'publication_histories', 8, 'nama_jurnal: dikosongkan', column: 'nama_jurnal'));
+
+    $report = legacyVerify(app(OutputInvariants::class), $migrate->toJson());
+
+    expect(verifyLines($report, FindingCode::InvariantViolation))->toBe([
+        "research_outputs#{$empty}: BR-RO-09: isian berupa teks kosong, bukan null: journal_name",
+    ])->and(verifyLines($report, FindingCode::AcceptedException))->toBe([]);
 });
 
 it('accepts a pks on a research submission as P15', function () {

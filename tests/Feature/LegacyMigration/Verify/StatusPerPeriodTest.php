@@ -7,6 +7,7 @@ use App\LegacyMigration\PeriodDates;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\MigrationReport;
+use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\Steps\MigrateFormsV1;
 use App\LegacyMigration\Steps\MigratePeriods;
 use App\LegacyMigration\Steps\MigrateSubmissions;
@@ -32,9 +33,9 @@ function statusSubmission(int $id, int $period, int $status, int $sent): array
     ];
 }
 
-function statusMigrate(): MigrationContext
+function statusMigrate(?RuleBook $rules = null): MigrationContext
 {
-    $context = legacyContext();
+    $context = legacyContext(rules: $rules);
     (new MigrateFormsV1)->run($context);
     (new MigratePeriods(PeriodDates::of([])))->run($context);
     (new MigrateSubmissions)->run($context);
@@ -48,7 +49,7 @@ function statusMigrate(): MigrationContext
 function statusDifferences(MigrationContext $context): array
 {
     $report = new MigrationReport('Laporan pemeriksaan migrasi v1');
-    app(StatusPerPeriod::class)->run(new VerifyContext(app(LegacySource::class), $report, MigrateReportJson::fromJson($context->report->toJson())));
+    app(StatusPerPeriod::class)->run(new VerifyContext(app(LegacySource::class), $report, MigrateReportJson::fromJson($context->report->toJson()), $context->rules));
 
     return array_map(
         static fn (Finding $finding): string => "{$finding->step} {$finding->reference()}: {$finding->detail}",
@@ -115,4 +116,13 @@ it('reports a submission written under another period on both periods', function
         'rekonsiliasi-status submission_periods#16: status rejected: v1 0, v2 1',
         'rekonsiliasi-status submission_periods#17: status rejected: v1 1, v2 0',
     ]);
+});
+
+it('[B37] reads v1 statuses through the fix rules the migration applied', function () {
+    // v1 mentah: Disetujui; berkas aturan mengambil status dari scheme_id (1 = Menunggu Persetujuan).
+    legacyInsert('submissions', [statusSubmission(31, 16, 2, 1)]);
+
+    $context = statusMigrate(RuleBook::fromArray(['skip' => [], 'fix' => ['submissions' => [31 => ['submission_status_id' => ['from' => 'scheme_id']]]]]));
+
+    expect(statusDifferences($context))->toBe([]);
 });

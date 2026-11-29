@@ -4,6 +4,7 @@ use App\LegacyMigration\LegacySource;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\MigrationReport;
+use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\Verify\MigrateReportJson;
 use App\LegacyMigration\Verify\Reconciliation\FileManifest;
 use App\LegacyMigration\Verify\VerifyContext;
@@ -29,7 +30,7 @@ function manifestRow(int $sourceId, string $status, string $disk = 'local', ?str
 function manifestVerify(): MigrationReport
 {
     $report = new MigrationReport('Laporan pemeriksaan migrasi v1');
-    app(FileManifest::class)->run(new VerifyContext(app(LegacySource::class), $report, MigrateReportJson::fromJson((new MigrationReport)->toJson())));
+    app(FileManifest::class)->run(new VerifyContext(app(LegacySource::class), $report, MigrateReportJson::fromJson((new MigrationReport)->toJson()), RuleBook::empty()));
 
     return $report;
 }

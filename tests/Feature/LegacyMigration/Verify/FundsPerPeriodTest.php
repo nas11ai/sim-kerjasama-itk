@@ -8,6 +8,7 @@ use App\LegacyMigration\PeriodDates;
 use App\LegacyMigration\Report\Finding;
 use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Report\MigrationReport;
+use App\LegacyMigration\RuleBook;
 use App\LegacyMigration\Steps\MigrateBudgetLines;
 use App\LegacyMigration\Steps\MigrateFormsV1;
 use App\LegacyMigration\Steps\MigratePeriods;
@@ -43,9 +44,9 @@ function fundsLine(int $id, int $submission, int $component, string $total): arr
         'volume' => '1', 'harga_satuan' => $total, 'total' => $total, 'created_at' => '2024-02-01 03:00:00'];
 }
 
-function fundsMigrate(): MigrationContext
+function fundsMigrate(?RuleBook $rules = null): MigrationContext
 {
-    $context = legacyContext();
+    $context = legacyContext(rules: $rules);
     (new MigrateFormsV1)->run($context);
     (new MigratePeriods(PeriodDates::of([])))->run($context);
     (new MigrateSubmissions)->run($context);
@@ -60,7 +61,7 @@ function fundsMigrate(): MigrationContext
 function fundsDifferences(MigrationContext $context): array
 {
     $report = new MigrationReport('Laporan pemeriksaan migrasi v1');
-    app(FundsPerPeriod::class)->run(new VerifyContext(app(LegacySource::class), $report, MigrateReportJson::fromJson($context->report->toJson())));
+    app(FundsPerPeriod::class)->run(new VerifyContext(app(LegacySource::class), $report, MigrateReportJson::fromJson($context->report->toJson()), $context->rules));
 
     return array_map(
         static fn (Finding $finding): string => "{$finding->step} {$finding->reference()}: {$finding->detail}",
@@ -124,4 +125,13 @@ it('compares budget plan totals per period', function () {
     DB::table('budget_line_items')->where('form_submission_id', $submission->id)->update(['total' => 2500]);
 
     expect(fundsDifferences($context))->toBe(['rekonsiliasi-dana submission_periods#17: submission_budget_plans.total: v1 dikurangi v2 = -500']);
+});
+
+it('[B37] reads the v1 side through the fix rules the migration applied', function () {
+    $context = fundsMigrate(RuleBook::fromArray(['skip' => [], 'fix' => [
+        'submissions' => [11 => ['total_dana' => null]],
+        'submission_budget_plans' => [4 => ['total' => ['from' => 'volume']]],
+    ]]));
+
+    expect(fundsDifferences($context))->toBe([]);
 });

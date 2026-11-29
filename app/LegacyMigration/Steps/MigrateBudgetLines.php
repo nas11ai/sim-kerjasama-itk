@@ -34,7 +34,7 @@ final class MigrateBudgetLines implements Step
     {
         $submissions = MigratedSubmissions::load($context);
         $text = new ColumnText($context, self::NAME);
-        (new ChunkedCopy($context, self::NAME))->run('submission_budget_plans', 'budget_line_items', fn (LegacyRow $original): ?array => $this->row($context, $submissions, $text, $original));
+        (new ChunkedCopy($context, self::NAME))->runMapped('submission_budget_plans', 'budget_line_items', fn (LegacyRow $original): ?array => $this->row($context, $submissions, $text, $original));
         $this->reportAttachments($context);
     }
 

@@ -229,11 +229,11 @@ function legacyColumns(): array
 /**
  * Menjalankan satu pemeriksaan legacy:verify atas laporan migrasi $migrateJson (bawaan: laporan kosong).
  */
-function legacyVerify(VerifyCheck $check, ?string $migrateJson = null): MigrationReport
+function legacyVerify(VerifyCheck $check, ?string $migrateJson = null, ?RuleBook $rules = null): MigrationReport
 {
     $report = new MigrationReport('Laporan pemeriksaan migrasi v1');
     $migrate = MigrateReportJson::fromJson($migrateJson ?? (new MigrationReport)->toJson());
-    $check->run(new VerifyContext(app(LegacySource::class), $report, $migrate));
+    $check->run(new VerifyContext(app(LegacySource::class), $report, $migrate, $rules ?? RuleBook::empty()));
 
     return $report;
 }

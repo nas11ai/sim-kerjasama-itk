@@ -11,7 +11,9 @@ use InvalidArgumentException;
 
 /**
  * Jumlah dana per periode v1 di kedua sisi, hanya atas pengajuan v1 yang ber-legacy_id di v2. Semua jumlah
- * dikelompokkan per id periode v1: sisi v1 menurut kolom periodenya, sisi v2 menurut MigratedParents.
+ * dikelompokkan per id periode v1: sisi v1 menurut kolom periodenya, sisi v2 menurut MigratedParents. Sisi v1 dibaca
+ * sesudah `fix` berkas aturan, sama dengan langkah pengajuan dan rab (B37); baris dibaca utuh karena `from` boleh
+ * menunjuk kolom mana pun.
  */
 final readonly class FundsSums
 {
@@ -31,8 +33,8 @@ final readonly class FundsSums
     public static function load(VerifyContext $c, array $parents): self
     {
         $submissions = [];
-        foreach ($c->source->table('submissions')->orderBy('id')->get(['id', 'submission_period_id', 'submission_type_id', 'total_dana']) as $raw) {
-            $row = LegacyRow::of('submissions', $raw);
+        foreach ($c->source->table('submissions')->orderBy('id')->get() as $raw) {
+            $row = $c->rules->apply(LegacyRow::of('submissions', $raw));
             if (!isset($parents[$row->id()])) {
                 continue;
             }
@@ -82,8 +84,8 @@ final readonly class FundsSums
     public function v1Budget(array $skipped): array
     {
         $sums = [];
-        foreach ($this->c->source->table('submission_budget_plans')->orderBy('id')->get(['id', 'submission_id', 'harga_satuan', 'total']) as $raw) {
-            $line = LegacyRow::of('submission_budget_plans', $raw);
+        foreach ($this->c->source->table('submission_budget_plans')->orderBy('id')->get() as $raw) {
+            $line = $this->c->rules->apply(LegacyRow::of('submission_budget_plans', $raw));
             $submission = $this->submissions[$line->nullableInt('submission_id') ?? 0] ?? null;
             $total = isset($skipped[$line->id()]) ? null : self::lineTotal($line);
             if ($submission === null || $total === null) {

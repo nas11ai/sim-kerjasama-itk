@@ -78,8 +78,9 @@ final class StatusPerPeriod implements VerifyCheck
         $names = self::statusNames($c);
         $skipped = $c->migrate->findingIds(MigrateSubmissions::NAME, 'submissions', CountPairs::SKIP_CODES);
         $buckets = [];
-        foreach ($c->source->table('submissions')->orderBy('id')->get(['id', 'submission_period_id', 'submission_status_id', 'is_submitted']) as $raw) {
-            $row = LegacyRow::of('submissions', $raw);
+        // Sesudah `fix` berkas aturan, sama dengan langkah pengajuan (B37); baris utuh karena `from` boleh menunjuk kolom mana pun.
+        foreach ($c->source->table('submissions')->orderBy('id')->get() as $raw) {
+            $row = $c->rules->apply(LegacyRow::of('submissions', $raw));
             if (isset($skipped[$row->id()]) && !isset($parents[$row->id()])) {
                 continue;
             }

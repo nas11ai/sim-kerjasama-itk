@@ -17,7 +17,7 @@ final readonly class MigrateReportJson
 
     /**
      * @param  list<array{step: string, source_table: string, source_rows: int, target_table: string, target_rows: int}>  $counts
-     * @param  list<array{step: string, code: ?FindingCode, source_table: string, source_id: ?int}>  $findings
+     * @param  list<array{step: string, code: ?FindingCode, source_table: string, source_id: ?int, source_column: ?string}>  $findings
      */
     private function __construct(
         private array $counts,
@@ -66,6 +66,7 @@ final readonly class MigrateReportJson
         $findings = array_map(static fn (LegacyRow $row): array => [
             'step' => $row->string('step'), 'code' => FindingCode::tryFrom($row->string('code')),
             'source_table' => $row->string('source_table'), 'source_id' => $row->nullableInt('source_id'),
+            'source_column' => $row->has('source_column') ? $row->nullableString('source_column') : null,
         ], self::rows($document, 'findings'));
 
         return new self($counts, $findings, self::rows($document, 'failures') !== []);
@@ -96,6 +97,25 @@ final readonly class MigrateReportJson
         }
 
         return $ids;
+    }
+
+    /**
+     * Kolom v1 per id sumber dari temuan berkolom dengan salah satu kode (B37: pencocokan per kolom).
+     *
+     * @param  list<FindingCode>  $codes
+     * @return array<int, array<string, true>> id sumber => kolom v1
+     */
+    public function findingColumns(string $step, string $sourceTable, array $codes): array
+    {
+        $columns = [];
+        foreach ($this->findings as $finding) {
+            $matches = $finding['step'] === $step && $finding['source_table'] === $sourceTable && in_array($finding['code'], $codes, true);
+            if ($matches && $finding['source_id'] !== null && $finding['source_column'] !== null) {
+                $columns[$finding['source_id']][$finding['source_column']] = true;
+            }
+        }
+
+        return $columns;
     }
 
     public function failed(): bool

@@ -10,7 +10,6 @@ use App\Models\ResearchOutput;
 use App\States\Submission\Approved;
 use App\Support\ResearchOutputMetadata;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -22,6 +21,8 @@ final class OutputInvariants implements VerifyCheck
     public const NAME = 'invarian-luaran';
 
     private const TABLE = 'research_outputs';
+
+    private const METADATA = 'metadata.';
 
     private OutputSources $sources;
 
@@ -80,15 +81,30 @@ final class OutputInvariants implements VerifyCheck
     }
 
     /**
-     * BR-RO-09 — nilai yang terisi tetapi tidak valid adalah pelanggaran; isian kosong dipilah di blankKeys().
+     * BR-RO-09 — nilai yang terisi tetapi tidak valid adalah pelanggaran; isian kosong dipilah di blankKeys(). Migrasi
+     * menulis kosong sebagai null, jadi teks kosong yang tersimpan berarti pemetaan rusak (B37), begitu pula galat di
+     * luar `metadata.*`.
      */
     private function metadata(InvariantFindings $findings, ResearchOutput $output, OutputTypeDefinition $definition): void
     {
         $metadata = $output->metadata ?? [];
-        $keys = self::problemKeys($definition, $metadata);
-        $filled = array_filter($keys, static fn (string $key): bool => !self::isBlank($metadata[$key] ?? null));
+        $errors = self::problemKeys($definition, $metadata);
+        $outside = array_values(array_filter($errors, static fn (string $key): bool => !str_starts_with($key, self::METADATA)));
+        if ($outside !== []) {
+            $findings->violation(self::TABLE, $output->id, 'BR-RO-09: galat validasi di luar isian: '.implode(', ', $outside));
+
+            return;
+        }
+        $keys = array_map(static fn (string $key): string => substr($key, strlen(self::METADATA)), $errors);
+        $filled = array_filter($keys, static fn (string $key): bool => ($metadata[$key] ?? null) !== null && !self::isEmptyText($metadata[$key]));
         if ($filled !== []) {
             $findings->violation(self::TABLE, $output->id, 'BR-RO-09: isian tidak valid: '.implode(', ', $keys));
+
+            return;
+        }
+        $empty = array_values(array_filter($keys, static fn (string $key): bool => self::isEmptyText($metadata[$key] ?? null)));
+        if ($empty !== []) {
+            $findings->violation(self::TABLE, $output->id, 'BR-RO-09: isian berupa teks kosong, bukan null: '.implode(', ', $empty));
 
             return;
         }
@@ -112,32 +128,34 @@ final class OutputInvariants implements VerifyCheck
         if ($mapped === []) {
             return;
         }
-        $list = implode(', ', $mapped);
-        if ($source['invalid']) {
-            $findings->accepted(self::TABLE, $outputId, "BR-RO-09: nilai v1 kosong atau tidak sah, dikosongkan: {$list}");
-
-            return;
+        // B37 — per kolom: temuan pada kolom lain di baris yang sama tidak menjelaskan kunci ini.
+        $explained = array_values(array_intersect($mapped, $source['invalid']));
+        $lost = array_values(array_diff($mapped, $explained));
+        if ($explained !== []) {
+            $findings->accepted(self::TABLE, $outputId, 'BR-RO-09: nilai v1 kosong atau tidak sah, dikosongkan: '.implode(', ', $explained));
         }
-        $findings->violation(self::TABLE, $outputId, "BR-RO-09: isian wajib kosong tanpa temuan invalid_value: {$list}");
+        if ($lost !== []) {
+            $findings->violation(self::TABLE, $outputId, 'BR-RO-09: isian wajib kosong tanpa temuan invalid_value: '.implode(', ', $lost));
+        }
     }
 
     /**
      * @param  array<string, string|int|null>  $metadata
-     * @return list<string> kunci metadata yang ditolak ResearchOutputMetadata
+     * @return list<string> kunci galat ResearchOutputMetadata apa adanya ("metadata.title")
      */
     private static function problemKeys(OutputTypeDefinition $definition, array $metadata): array
     {
         try {
             ResearchOutputMetadata::validated($definition, $metadata);
         } catch (ValidationException $e) {
-            return array_map(static fn (string $key): string => Str::after($key, 'metadata.'), array_keys($e->errors()));
+            return array_keys($e->errors());
         }
 
         return [];
     }
 
-    private static function isBlank(string|int|null $value): bool
+    private static function isEmptyText(string|int|null $value): bool
     {
-        return $value === null || (is_string($value) && trim($value) === '');
+        return is_string($value) && trim($value) === '';
     }
 }

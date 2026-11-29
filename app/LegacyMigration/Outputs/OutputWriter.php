@@ -32,7 +32,7 @@ final class OutputWriter
         ]);
         $this->context->ids->record($row->table(), $row->id(), 'research_outputs', $id);
         foreach ($out->invalid as $column => $why) {
-            $this->context->report->add(new Finding(MigrateResearchOutputs::NAME, FindingCode::InvalidValue, $row->table(), $row->id(), "{$column}: {$why}"));
+            $this->context->report->add(new Finding(MigrateResearchOutputs::NAME, FindingCode::InvalidValue, $row->table(), $row->id(), "{$column}: {$why}", column: $column));
         }
         $this->report($row, FindingCode::DerivedValue, $out->derived, 'tahun diambil dari teks');
 

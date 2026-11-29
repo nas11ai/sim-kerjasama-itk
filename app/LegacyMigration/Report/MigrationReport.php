@@ -140,6 +140,7 @@ final class MigrationReport
                 'code' => $finding->code->value,
                 'source_table' => $finding->sourceTable,
                 'source_id' => $finding->sourceId,
+                'source_column' => $finding->column,
                 'detail' => $finding->detail,
             ], $this->findings),
         ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
