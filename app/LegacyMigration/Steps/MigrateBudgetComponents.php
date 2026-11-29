@@ -5,12 +5,16 @@ namespace App\LegacyMigration\Steps;
 use App\LegacyMigration\LegacyRow;
 use App\LegacyMigration\MigrationContext;
 use App\LegacyMigration\NameMatchedReferences;
+use App\LegacyMigration\Report\Finding;
+use App\LegacyMigration\Report\FindingCode;
 use App\LegacyMigration\Step;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Komponen RAB v1 dipetakan ke budget_components menurut nama; yang belum ada dibuat.
  * Seeder v2 memang memakai nama lain, jadi pembuatan di sini bukan temuan.
+ * Keputusan pemilik P3: set v1 dipakai pengajuan lama, jadi komponen bawaan seeder yang tidak dipakai v1
+ * dinonaktifkan (bukan dihapus), supaya peneliti tidak melihat dua set. Hanya bila v1 punya komponen aktif.
  */
 final class MigrateBudgetComponents implements Step
 {
@@ -38,6 +42,37 @@ final class MigrateBudgetComponents implements Step
                 'updated_at' => $row->utcDateTime('updated_at'),
             ]),
         );
+        $this->retireUnusedSeeded($context);
+    }
+
+    private function retireUnusedSeeded(MigrationContext $context): void
+    {
+        if (!$this->v1HasActiveComponent($context)) {
+            return;
+        }
+
+        $used = DB::table('legacy_id_maps')->where('source_table', self::SOURCE)->where('target_table', self::TARGET)->pluck('target_id');
+
+        $retired = DB::table(self::TARGET)->whereNotIn('id', $used)->where('is_active', true)->orderBy('name')->pluck('name', 'id');
+        if ($retired->isEmpty()) {
+            return;
+        }
+
+        DB::table(self::TARGET)->whereIn('id', $retired->keys())->update(['is_active' => false, 'updated_at' => now()]);
+        $context->report->add(new Finding(self::NAME, FindingCode::RetiredReference, self::TARGET, null,
+            "{$retired->count()} komponen bawaan seeder yang tidak dipakai v1 dinonaktifkan: ".$retired->implode(', ')));
+    }
+
+    private function v1HasActiveComponent(MigrationContext $context): bool
+    {
+        foreach ($context->source->table(self::SOURCE)->orderBy('id')->get() as $raw) {
+            $original = LegacyRow::of(self::SOURCE, $raw);
+            if ($context->rules->skipReason(self::SOURCE, $original->id()) === null && $context->rules->apply($original)->bool('is_active')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function findByName(string $name): ?int

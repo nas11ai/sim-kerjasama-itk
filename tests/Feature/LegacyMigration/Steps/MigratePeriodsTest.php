@@ -105,7 +105,7 @@ it('[BR-FE-36] rejects owner dates earlier than the submission deadline of an ac
     'first monev report' => [['monev' => [1 => ['submit' => '2026-12-30 08:00', 'evaluation' => '2026-12-30 09:00']]], 'submission_periods#25.monev.1.submit: tidak boleh lebih awal dari close_time'],
 ]);
 
-it('stops listing every active period without owner dates', function () {
+it('stops listing every active period whose owner entry is incomplete', function () {
     legacyInsert('submission_periods', [
         periodsRow(24, 'Aktif A', '2026-12-31 00:00:00', '2027-03-01 00:00:00'),
         periodsRow(25, 'Aktif B', '2026-12-31 00:00:00', '2027-03-01 00:00:00'),
@@ -113,7 +113,7 @@ it('stops listing every active period without owner dates', function () {
     ]);
 
     try {
-        periodsRun();
+        periodsRun([24 => ['evaluation' => '2027-01-10 23:59'], 25 => ['revision' => '2027-01-20 12:00']]);
         $this->fail('MissingPeriodDates tidak dilempar');
     } catch (MissingPeriodDates $e) {
         expect($e->getMessage())->toContain('#24')->toContain('#25')->not->toContain('#16');
@@ -121,21 +121,45 @@ it('stops listing every active period without owner dates', function () {
     expect(DB::table('submission_periods')->count())->toBe(0);
 });
 
+it('keeps every step of an active period without owner dates open until its v1 end and reports it', function () {
+    legacyInsert('submission_periods', [periodsRow(25, 'Aktif', '2026-04-14 12:00:00', '2026-12-31 23:58:00')]);
+    legacyInsert('submissions', [['id' => 12, 'submission_type_id' => 1, 'submission_period_id' => 25, 'created_at' => '2026-02-01 00:00:00']]);
+
+    $context = periodsRun([25 => ['evaluation' => null, 'revision' => null, 'output' => null]]);
+
+    expect(periodsDates($context->ids->require('submission_periods', 25, 'submission_periods')))->toBe([
+        ['evaluation', 1, '2026-12-31 23:58:00'],
+        ['evaluation', 2, '2026-12-31 23:58:00'],
+        ['evaluation', null, '2026-12-31 23:58:00'],
+        ['output', null, '2026-12-31 23:58:00'],
+        ['revision', null, '2026-12-31 23:58:00'],
+        ['submit', 1, '2026-12-31 23:58:00'],
+        ['submit', 2, '2026-12-31 23:58:00'],
+        ['submit', null, '2026-04-14 12:00:00'],
+    ]);
+    $findings = $context->report->findingsOf(FindingCode::DerivedValue);
+    expect(array_map(static fn ($f) => [$f->sourceTable, $f->sourceId], $findings))->toBe([['submission_periods', 25]])
+        ->and($findings[0]->detail)->toContain('Perpanjang Periode');
+});
+
 it('treats a period ending at 23:59 Makassar today as active', function (string $utcNow) {
     legacyInsert('submission_periods', [periodsRow(24, 'Hari ini', '2026-11-01 00:00:00', '2026-11-28 23:59:00')]);
     $this->travelTo(CarbonImmutable::parse($utcNow, 'UTC'));
 
-    expect(fn () => periodsRun())->toThrow(MissingPeriodDates::class);
+    $context = periodsRun();
+
+    expect($context->report->findingsOf(FindingCode::DerivedValue))->toHaveCount(1);
 })->with(['2026-11-28 15:58:00', '2026-11-28 00:00:00']);
 
 it('treats a period that ended at 23:59 Makassar as closed one minute later', function () {
     legacyInsert('submission_periods', [periodsRow(24, 'Kemarin', '2026-11-01 00:00:00', '2026-11-28 23:59:00')]);
     $this->travelTo(CarbonImmutable::parse('2026-11-28 16:00:00', 'UTC'));
 
-    periodsRun();
+    $context = periodsRun();
 
     // Jenis Pengabdian tanpa monev: empat tenggat tunggal.
-    expect(DB::table('submission_dates')->count())->toBe(4);
+    expect(DB::table('submission_dates')->count())->toBe(4)
+        ->and($context->report->findingsOf(FindingCode::DerivedValue))->toBe([]);
 });
 
 it('links the phases of its scheme types and of its submissions', function () {

@@ -12,20 +12,18 @@ use App\LegacyMigration\Report\RowCount;
 use App\LegacyMigration\RuleSkip;
 use App\LegacyMigration\SchemeLimits;
 use App\LegacyMigration\Schemes\AllowedLevels;
-use App\LegacyMigration\Schemes\SubmissionLimits;
+use App\LegacyMigration\Schemes\DerivedSchemeLimits;
 use App\LegacyMigration\Step;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Katalog skema v1: jenis pengajuan, jenis skema, skema, dan TKT yang diizinkan.
- * Skema aktif wajib punya batas dari pemilik (SchemeLimits); skema nonaktif memakai
- * batas pemilik bila ada, selain itu diturunkan dari pengajuan v1 dan dilaporkan.
+ * Batas skema dari pemilik (SchemeLimits) bila ada, selain itu diturunkan dari dump v1 dan dilaporkan
+ * (DerivedSchemeLimits); skema aktif tanpa bukti menghentikan langkah.
  */
 final class MigrateSchemeCatalog implements Step
 {
     public const NAME = 'skema';
-
-    private const DEFAULT_DURATION_MONTHS = 12;
 
     public function __construct(private readonly SchemeLimits $limits) {}
 
@@ -63,18 +61,19 @@ final class MigrateSchemeCatalog implements Step
     private function migrateSchemes(MigrationContext $context): void
     {
         $sourceRows = [];
-        $mapped = 0;
-        $missing = [];
-        $derived = null;
-
+        $kept = [];
         foreach ($context->source->table('schemes')->orderBy('id')->get() as $raw) {
             $original = LegacyRow::of('schemes', $raw);
             $sourceRows[] = $original;
-            if (RuleSkip::applies($context, self::NAME, $original)) {
-                continue;
+            if (!RuleSkip::applies($context, self::NAME, $original)) {
+                $kept[] = $context->rules->apply($original);
             }
+        }
 
-            $row = $context->rules->apply($original);
+        $derived = new DerivedSchemeLimits($context, $kept);
+        $mapped = 0;
+        $missing = [];
+        foreach ($kept as $row) {
             $limits = $this->limitsFor($context, $row, $derived);
             if ($limits === null) {
                 $missing[] = $row->id();
@@ -96,23 +95,29 @@ final class MigrateSchemeCatalog implements Step
     }
 
     /**
-     * Batas pemilik; skema nonaktif tanpa batas pemilik diturunkan dari pengajuan v1 (dibaca sekali, lalu disimpan di $derived).
-     * Null bila skema aktif belum punya batas.
+     * Batas pemilik bila ada; selain itu diturunkan dari dump v1 dan dilaporkan (keputusan pemilik P1).
+     * Null bila skema aktif tidak punya bukti untuk diturunkan.
      *
-     * @param  array<int, array{max_budget: int, max_members: int}>|null  $derived
      * @return array{max_budget: int, max_members: int, duration_months: int}|null
      */
-    private function limitsFor(MigrationContext $context, LegacyRow $row, ?array &$derived): ?array
+    private function limitsFor(MigrationContext $context, LegacyRow $row, DerivedSchemeLimits $derived): ?array
     {
         $owner = $this->limits->for($row->id());
-        if ($owner !== null || $row->bool('is_active')) {
+        if ($owner !== null) {
             return $owner;
         }
 
-        $derived ??= SubmissionLimits::bySchemeId($context);
-        $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'schemes', $row->id(), 'batas skema diturunkan dari pengajuan v1'));
+        $limits = $derived->for($row);
+        if ($limits === null) {
+            return null;
+        }
 
-        return ($derived[$row->id()] ?? ['max_budget' => 1, 'max_members' => 1]) + ['duration_months' => self::DEFAULT_DURATION_MONTHS];
+        $detail = $row->bool('is_active')
+            ? "batas skema aktif diturunkan dari v1 (dana {$limits['max_budget']}, anggota {$limits['max_members']}, {$limits['duration_months']} bulan); sesuaikan di Konfigurasi Skema bila pedoman LPPM berbeda"
+            : 'batas skema diturunkan dari pengajuan v1';
+        $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'schemes', $row->id(), $detail));
+
+        return $limits;
     }
 
     /**

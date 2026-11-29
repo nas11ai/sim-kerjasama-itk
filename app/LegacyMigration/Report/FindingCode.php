@@ -34,6 +34,7 @@ enum FindingCode: string
     case AcceptedException = 'accepted_exception';
     case UnexplainedDifference = 'unexplained_difference';
     case OwnerSample = 'owner_sample';
+    case RetiredReference = 'retired_reference';
 
     /**
      * Judul bagian laporan.
@@ -68,6 +69,7 @@ enum FindingCode: string
             self::AcceptedException => 'Pengecualian yang diterima',
             self::UnexplainedDifference => 'Selisih tanpa penjelasan',
             self::OwnerSample => 'Contoh uji pemilik',
+            self::RetiredReference => 'Data acuan bawaan dinonaktifkan',
         };
     }
 }

@@ -36,7 +36,7 @@ beforeEach(function () {
     $this->seed(TechnologyReadinessLevelSeeder::class);
     legacyFixture(
         'submission_types', 'scheme_types', 'schemes', 'scheme_level_of_technology_readinesses',
-        'level_of_technology_readinesses', 'submissions',
+        'level_of_technology_readinesses', 'submissions', 'submission_categories', 'scheme_submission_categories',
     );
     legacyInsert('submission_types', [['id' => 1, 'nama' => ' Baru ', 'created_at' => '2024-01-01 00:00:00', 'updated_at' => '2024-01-01 00:00:00']]);
     legacyInsert('scheme_types', [['id' => 3, 'nama' => 'Penelitian', 'created_at' => '2024-01-01 00:00:00', 'updated_at' => '2024-01-01 00:00:00']]);
@@ -81,7 +81,7 @@ it('keeps null type references null', function () {
     expect($scheme->scheme_type_id)->toBeNull()->and($scheme->submission_type_id)->toBeNull();
 });
 
-it('stops listing every active scheme without limits', function () {
+it('stops listing every active scheme without owner limits or v1 evidence', function () {
     legacyInsert('schemes', [
         ['id' => 7, 'nama' => 'A', 'is_active' => 1],
         ['id' => 10, 'nama' => 'B', 'is_active' => 1],
@@ -90,6 +90,62 @@ it('stops listing every active scheme without limits', function () {
 
     expect(fn () => (new MigrateSchemeCatalog(SchemeLimits::of([])))->run(legacyContext()))
         ->toThrow(MissingSchemeLimits::class, 'schemes#7, #10');
+});
+
+it('derives limits of an active scheme from its submissions and its latest v1 category', function () {
+    legacyInsert('schemes', [['id' => 34, 'submission_type_id' => 1, 'nama' => 'RDP', 'is_active' => 1]]);
+    legacyInsert('submissions', [
+        ['id' => 1, 'scheme_id' => 34, 'total_dana' => '20000000.00', 'jumlah_anggota' => 5],
+        ['id' => 2, 'scheme_id' => 34, 'total_dana' => '15000000', 'jumlah_anggota' => 2],
+    ]);
+    legacyInsert('submission_categories', [
+        ['id' => 8, 'nama' => 'Lama', 'jumlah_anggota' => 3],
+        ['id' => 15, 'nama' => 'All Skema 2026', 'jumlah_anggota' => 8],
+    ]);
+    legacyInsert('scheme_submission_categories', [
+        ['id' => 1, 'scheme_id' => 34, 'submission_category_id' => 15],
+        ['id' => 2, 'scheme_id' => 34, 'submission_category_id' => 8],
+    ]);
+
+    $context = runCatalog();
+
+    $scheme = Scheme::findOrFail($context->ids->require('schemes', 34, 'schemes'));
+    $findings = $context->report->findingsOf(FindingCode::DerivedValue);
+    expect([$scheme->max_budget, $scheme->max_members, $scheme->duration_months])->toBe([20_000_000, 8, 12])
+        ->and($scheme->is_active)->toBeTrue()
+        ->and(array_map(static fn ($f) => $f->sourceId, $findings))->toBe([34])
+        ->and($findings[0]->detail)->toContain('Konfigurasi Skema');
+});
+
+it('gives an active scheme without submissions the largest budget of its submission type', function () {
+    legacyInsert('submission_types', [['id' => 2, 'nama' => 'Lain', 'created_at' => '2024-01-01 00:00:00', 'updated_at' => '2024-01-01 00:00:00']]);
+    legacyInsert('schemes', [
+        ['id' => 40, 'submission_type_id' => 1, 'nama' => 'Lama', 'is_active' => 0],
+        ['id' => 41, 'submission_type_id' => 1, 'nama' => 'Baru', 'is_active' => 1],
+        ['id' => 42, 'submission_type_id' => 2, 'nama' => 'Jenis lain', 'is_active' => 0],
+    ]);
+    legacyInsert('submissions', [
+        ['id' => 1, 'scheme_id' => 40, 'total_dana' => '30000000', 'jumlah_anggota' => 3],
+        ['id' => 2, 'scheme_id' => 42, 'total_dana' => '90000000', 'jumlah_anggota' => 3],
+    ]);
+    legacyInsert('submission_categories', [['id' => 15, 'nama' => 'K', 'jumlah_anggota' => 6]]);
+    legacyInsert('scheme_submission_categories', [['id' => 1, 'scheme_id' => 41, 'submission_category_id' => 15]]);
+
+    $context = runCatalog();
+
+    $scheme = Scheme::findOrFail($context->ids->require('schemes', 41, 'schemes'));
+    expect([$scheme->max_budget, $scheme->max_members])->toBe([30_000_000, 6]);
+});
+
+it('ignores a v1 category without a member count and falls back to the submissions', function () {
+    legacyInsert('schemes', [['id' => 34, 'nama' => 'RDP', 'is_active' => 1]]);
+    legacyInsert('submissions', [['id' => 1, 'scheme_id' => 34, 'total_dana' => '20000000', 'jumlah_anggota' => 4]]);
+    legacyInsert('submission_categories', [['id' => 15, 'nama' => 'K', 'jumlah_anggota' => 0]]);
+    legacyInsert('scheme_submission_categories', [['id' => 1, 'scheme_id' => 34, 'submission_category_id' => 15]]);
+
+    $context = runCatalog();
+
+    expect(Scheme::findOrFail($context->ids->require('schemes', 34, 'schemes'))->max_members)->toBe(4);
 });
 
 it('derives limits of an inactive scheme from its v1 submissions and reports it', function () {

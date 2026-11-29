@@ -38,16 +38,11 @@ it('rejects values that are not positive ints', function (array $entry) {
     'unknown key' => [['max_budget' => 1, 'max_members' => 1, 'duration_months' => 1, 'extra' => 1]],
 ]);
 
-it('loads the owner template with every value null', function () {
+it('ships without overrides, so every scheme limit is derived from v1', function () {
     $limits = SchemeLimits::fromFile(database_path('legacy/schemes.php'));
 
-    expect($limits->for(7))->toBeNull();
-});
-
-it('lists exactly the 21 active v1 schemes in the real file', function () {
-    $keys = array_keys(require database_path('legacy/schemes.php'));
-
-    expect($keys)->toBe([7, 10, 18, 22, 25, 34, 35, 36, 37, 38, 39, 40, 41, 46, 48, 49, 51, 52, 57, 59, 61]);
+    expect($limits->for(7))->toBeNull()
+        ->and(require database_path('legacy/schemes.php'))->toBe([]);
 });
 
 it('fails clearly when the file is missing', function () {
@@ -56,5 +51,5 @@ it('fails clearly when the file is missing', function () {
 
 it('words the missing-limits message with ids only', function () {
     expect(MissingSchemeLimits::for([7, 10])->getMessage())
-        ->toBe('schemes#7, #10: batas skema aktif belum diisi di database/legacy/schemes.php');
+        ->toBe('schemes#7, #10: skema aktif tanpa pengajuan maupun kategori v1 untuk menurunkan batasnya; isi di database/legacy/schemes.php');
 });

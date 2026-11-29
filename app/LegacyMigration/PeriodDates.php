@@ -8,7 +8,7 @@ use App\LegacyMigration\Periods\PeriodDateOrder;
 use Carbon\CarbonImmutable;
 
 /**
- * Tanggal evaluasi, revisi, luaran, dan monev periode v1 yang masih aktif, diisi pemilik di
+ * Tanggal evaluasi, revisi, luaran, dan monev periode v1 yang masih aktif, boleh diisi pemilik di
  * database/legacy/period_dates.php sebagai jam dinding Makassar ('YYYY-MM-DD HH:MM'), zona yang sama dengan LegacyRow.
  * Batas Pengiriman tidak ada di sini: v1 sudah menyimpannya (close_time). BR-FE-25: jenis tenggat tetap.
  */
@@ -38,6 +38,15 @@ final readonly class PeriodDates
     public static function of(array $entries): self
     {
         return self::build(new RuleValue($entries));
+    }
+
+    /**
+     * Pemilik mengisi setidaknya satu tanggal periode ini. Tanpa itu kalendernya diturunkan dari v1 (keputusan
+     * pemilik P9); entri yang terisi sebagian tetap berhenti di missing() karena maksud pemiliknya belum lengkap.
+     */
+    public function provided(int $periodId): bool
+    {
+        return array_filter($this->periods[$periodId] ?? [], static fn (?CarbonImmutable $at): bool => $at !== null) !== [];
     }
 
     /**

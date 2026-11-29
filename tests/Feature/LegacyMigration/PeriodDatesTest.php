@@ -101,11 +101,22 @@ it('rejects a non-integer period key', function () {
     expect(fn () => PeriodDates::of(['x' => []]))->toThrow(InvalidRule::class);
 });
 
-it('loads the committed file with every date still empty', function () {
+it('loads the committed file without overrides, so every active period is derived from v1', function () {
     $dates = PeriodDates::fromFile(database_path('legacy/period_dates.php'));
 
-    expect($dates->missing(24, 2))->toHaveCount(7)
-        ->and($dates->missing(29, 0))->toBe(['evaluation', 'revision', 'output']);
+    expect($dates->provided(24))->toBeFalse()
+        ->and($dates->provided(29))->toBeFalse();
+});
+
+it('counts a period as provided once any owner date is filled', function () {
+    $dates = PeriodDates::of([
+        24 => ['evaluation' => null, 'revision' => null, 'output' => null],
+        25 => ['evaluation' => null, 'revision' => '2027-01-20 12:00', 'output' => null],
+    ]);
+
+    expect($dates->provided(24))->toBeFalse()
+        ->and($dates->provided(25))->toBeTrue()
+        ->and($dates->provided(99))->toBeFalse();
 });
 
 it('rejects a missing file', function () {
@@ -114,5 +125,5 @@ it('rejects a missing file', function () {
 
 it('lists missing keys per period without any value', function () {
     expect(MissingPeriodDates::for([25 => ['evaluation', 'monev.1.submit'], 27 => ['output']])->getMessage())
-        ->toBe('Tanggal monev periode aktif belum diisi di database/legacy/period_dates.php: #25 (evaluation, monev.1.submit), #27 (output)');
+        ->toBe('Tanggal periode aktif di database/legacy/period_dates.php belum lengkap (isi semua kunci, atau hapus entrinya supaya diturunkan dari v1): #25 (evaluation, monev.1.submit), #27 (output)');
 });

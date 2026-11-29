@@ -24,7 +24,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Periode v1 beserta tanggal dan tautan ke tahap Form v1 (desain §6.8, keputusan builder 6 dan 7).
- * Periode aktif memakai tanggal berkas pemilik; yang sudah berakhir ditutup di akhir periodenya (BR-FE-25).
+ * Periode aktif memakai tanggal berkas pemilik bila diisi; selain itu, dan untuk periode yang sudah berakhir, kalender
+ * diturunkan dari v1 (PeriodCalendar, BR-FE-25, keputusan pemilik P9) dan periode aktif dilaporkan.
  * Semua periode diperiksa dulu supaya pemilik mendapat daftar tanggal yang kurang sekali jalan.
  */
 final class MigratePeriods implements Step
@@ -112,6 +113,11 @@ final class MigratePeriods implements Step
         $cycles = max([0, ...array_map(static fn (FormV1 $form): int => count($form->monev), $forms)]);
         $absent = $this->absentDates($row, $close, $cycles);
         $open = $row->localDateTime('open_time') ?? $row->utcDateTime('created_at') ?? $close;
+        if ($this->derivesActive($row, $close)) {
+            $end = $this->endOf($row, $close)->format('Y-m-d H:i');
+            $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'submission_periods', $row->id(),
+                "periode aktif tanpa tanggal pemilik: setiap langkah sesudah pengiriman terbuka sampai akhir periode v1 ({$end} WITA); geser lewat Perpanjang Periode bila perlu"));
+        }
 
         return ['row' => $row, 'open' => $open, 'close' => $close, 'forms' => $forms, 'absent' => $absent,
             'dates' => $absent === [] ? $this->datesOf($row, $close, $cycles) : []];
@@ -122,15 +128,25 @@ final class MigratePeriods implements Step
      */
     private function isActive(LegacyRow $row, CarbonImmutable $close): bool
     {
-        return ($row->localDateTime('last_progress_time') ?? $close)->isFuture();
+        return $this->endOf($row, $close)->isFuture();
+    }
+
+    private function derivesActive(LegacyRow $row, CarbonImmutable $close): bool
+    {
+        return $this->isActive($row, $close) && !$this->dates->provided($row->id());
+    }
+
+    private function endOf(LegacyRow $row, CarbonImmutable $close): CarbonImmutable
+    {
+        return $row->localDateTime('last_progress_time') ?? $close;
     }
 
     /**
-     * @return list<string> kunci berkas pemilik yang belum diisi; kosong untuk periode berakhir
+     * @return list<string> kunci berkas pemilik yang belum diisi; kosong bila kalendernya diturunkan dari v1
      */
     private function absentDates(LegacyRow $row, CarbonImmutable $close, int $cycles): array
     {
-        return $this->isActive($row, $close) ? $this->dates->missing($row->id(), $cycles) : [];
+        return $this->isActive($row, $close) && $this->dates->provided($row->id()) ? $this->dates->missing($row->id(), $cycles) : [];
     }
 
     /**
@@ -138,8 +154,8 @@ final class MigratePeriods implements Step
      */
     private function datesOf(LegacyRow $row, CarbonImmutable $close, int $cycles): array
     {
-        if (!$this->isActive($row, $close)) {
-            return PeriodCalendar::closed($close, $row->localDateTime('last_progress_time') ?? $close, $cycles);
+        if (!$this->isActive($row, $close) || !$this->dates->provided($row->id())) {
+            return PeriodCalendar::fromV1($close, $this->endOf($row, $close), $cycles);
         }
 
         $owner = $this->dates->dates($row->id(), $cycles);

@@ -11,5 +11,14 @@
  */
 return [
     'skip' => [],
-    'fix' => [],
+    'fix' => [
+        // BR-IAM-02, keputusan pemilik P2 (2026-11-29): tiga NIDN dipakai dua profil milik orang yang sama
+        // (nama, NIP, atau SINTA sama). NIDN tetap pada akun yang terakhir dipakai login (#10, #74, #142);
+        // duplikatnya dikosongkan. Akun duplikat tetap dimigrasikan apa adanya.
+        'user_profiles' => [
+            98 => ['nidn' => null],
+            139 => ['nidn' => null],
+            212 => ['nidn' => null],
+        ],
+    ],
 ];
