@@ -392,8 +392,6 @@ menghalangi. Tabel v1 yang kosong dicatat "tidak diperiksa".
   `rejected_file`.
 - Pemeriksa isian luaran mencocokkan temuan `invalid_value` per baris (tabel dan id), bukan per kolom: baris v1 dengan satu
   kolom tidak sah bisa menutupi kunci terpetakan kedua yang kosong pada baris yang sama.
-- File buku v1 tersimpan di `books/<waktu>_<nama asli>`, di luar `private/`, dan namanya memuat spasi. Aturan jalur file
-  menolaknya (`rejected_file` "path tidak sah"), jadi 10 file buku tidak ikut walau salinan storage lengkap (B33).
 
 **Latihan MIG-5 2026-11-29 pada dump asli** (target `simpas_migrasi` kosong, storage v1 berupa direktori kosong; batas
 skema, tanggal periode, dan tiga aturan NIDN hanya nilai sementara yang tidak di-commit): `legacy:migrate` kode keluar 0,
@@ -437,7 +435,12 @@ hanya-baca, jadi runner tidak pernah menyentuh storage v1 yang asli.
 
    ```bash
    rsync -a --delete <user>@<server-v1>:/path/simpas/storage/app/private/ /path/lokal/storage-v1/private/
+   rsync -a --delete <user>@<server-v1>:/path/simpas/storage/app/public/books/ /path/lokal/storage-v1/public/books/
    ```
+
+   Baris kedua untuk file buku v1, yang tersimpan di disk public v1 (`books/<waktu>_<nama asli>`, B33). Hanya
+   `public/books` yang disalin: lampiran pengumuman v1 ada di `private/`, dan isi lain disk public v1 tidak dirujuk
+   tabel mana pun.
 
 2. Pasang salinan itu ke runner hanya-baca dan tunjuk lewat env (mount `:ro` membuat sumber file tidak bisa ditulis):
 
@@ -445,7 +448,8 @@ hanya-baca, jadi runner tidak pernah menyentuh storage v1 yang asli.
    -v /path/lokal/storage-v1:/legacy-storage:ro -e LEGACY_STORAGE_PATH=/legacy-storage
    ```
 
-3. File yang dirujuk masuk ke `storage/app/private/legacy/`; manifestnya (jalur sumber dan target, ukuran, SHA-256,
+3. File yang dirujuk masuk ke `storage/app/private/legacy/` (buku: `legacy/books/<id baris>-<nama aman>`, karena nama
+   aslinya memuat spasi dan kurung); manifestnya (jalur sumber dan target, ukuran, SHA-256,
    status `copied`/`missing`/`rejected`) ada di tabel `legacy_files`. Jalur dan isi file tidak pernah masuk laporan,
    hanya temuan `missing_file` dan `rejected_file` per baris dan kolom. `LEGACY_STORAGE_PATH` yang kosong atau
    bukan direktori membuat jalan gagal di `persiapan`.

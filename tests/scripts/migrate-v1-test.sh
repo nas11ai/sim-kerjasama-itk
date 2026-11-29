@@ -34,7 +34,7 @@ chmod +x "$work/bin/docker"
 setup() {
     rm -rf "$work/checkout" "$work/data"
     mkdir -p "$work/checkout/scripts/staging" "$work/checkout/storage/app/private" "$work/checkout/storage/app/public" \
-        "$work/data/storage/private"
+        "$work/data/storage/private" "$work/data/storage/public/books"
     cp "$script_src" "$work/checkout/scripts/staging/migrate-v1.sh" 2> /dev/null || true
     touch "$work/checkout/storage/app/private/.gitignore" "$work/checkout/storage/app/public/.gitignore"
     echo "SITE_HOST=staging.example.test" > "$work/checkout/.env"
@@ -145,8 +145,16 @@ run "staging.example.test" "$dump" "$store"
 [[ "$(cat "$work/code")" != 0 ]] || fail "kasus 5: storage tanpa private diterima"
 [[ ! -s "$work/log" ]] || fail "kasus 5: docker dipanggil untuk storage tanpa private"
 
+# B33: file buku v1 ada di disk public v1, jadi salinan storage wajib memuat public/books.
 setup
-mkdir -p "$work/checkout/salinan/storage/private"
+rm -rf "$work/data/storage/public"
+run "staging.example.test" "$dump" "$store"
+[[ "$(cat "$work/code")" != 0 ]] || fail "kasus 5: storage tanpa public/books diterima"
+grep -qF "public/books" "$work/out" || fail "kasus 5: pesan public/books tidak tampil"
+[[ ! -s "$work/log" ]] || fail "kasus 5: docker dipanggil untuk storage tanpa public/books"
+
+setup
+mkdir -p "$work/checkout/salinan/storage/private" "$work/checkout/salinan/storage/public/books"
 cp "$dump" "$work/checkout/salinan/dump.sql"
 run "staging.example.test" "$work/checkout/salinan/dump.sql" "$work/checkout/salinan/storage"
 [[ "$(cat "$work/code")" != 0 ]] || fail "kasus 5: data di dalam checkout diterima"
@@ -180,7 +188,7 @@ grep -qF "SITE_HOST di .env kosong" "$work/out" || fail "kasus 8: pesan SITE_HOS
 # Kasus 9: checkout yang dibuka lewat symlink tetap menolak data di dalamnya.
 setup
 ln -s "$work/checkout" "$work/tautan"
-mkdir -p "$work/checkout/salinan/storage/private"
+mkdir -p "$work/checkout/salinan/storage/private" "$work/checkout/salinan/storage/public/books"
 cp "$dump" "$work/checkout/salinan/dump.sql"
 set +e
 (

@@ -2,7 +2,8 @@
 # Latihan migrasi data SIMPAS v1 ke v2 di staging, terukur per tahap (desain migrasi v1 §6.8).
 # Jalankan dari akar checkout di VM sesudah deploy.sh:
 #   scripts/staging/migrate-v1.sh <dump.sql> <storage-v1-dir>
-# <storage-v1-dir> berisi `private/` hasil rsync dari server v1. Keduanya harus di luar checkout.
+# <storage-v1-dir> berisi `private/` dan `public/books/` hasil rsync dari server v1 (docker/legacy-migration/README.md,
+# bagian File v1). Keduanya harus di luar checkout.
 #
 # Skrip ini SENGAJA tidak menyalakan situs (`artisan up`) maupun worker (`compose start queue scheduler`),
 # juga saat gagal: situs baru dibuka oleh keputusan go (runbook bagian C, langkah 6 dan 7).
@@ -25,6 +26,11 @@ if [[ ! -f "$dump_arg" ]]; then
 fi
 if [[ ! -d "$storage_arg/private" ]]; then
     echo "Folder storage v1 harus berisi private/: $storage_arg" >&2
+    exit 1
+fi
+# B33: file buku v1 tersimpan di disk public v1.
+if [[ ! -d "$storage_arg/public/books" ]]; then
+    echo "Folder storage v1 harus berisi public/books/ (rsync storage/app/public/books dari v1): $storage_arg" >&2
     exit 1
 fi
 

@@ -16,10 +16,18 @@ use RuntimeException;
  * Menyalin file yang dirujuk baris v1 dari salinan storage v1 (hanya dibaca) ke disk privat v2
  * di bawah legacy/, dengan manifest SHA-256 (desain §6.5). Jalur datang dari database v1 dan
  * isinya tidak tepercaya, jadi laporan tidak pernah memuat jalur atau isi file.
+ *
+ * Dua bentuk jalur v1: `private/...` (disk privat v1, nama aman) dan `books/<waktu>_<nama asli>` (disk public v1,
+ * nama bebas, B33) yang dibaca dari `<root>/public/books/` dan disimpan dengan nama aman berawalan id baris.
  */
 final class LegacyFiles
 {
     private const PATH = '#\Aprivate/(?:[A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+\z#';
+
+    /** Satu segmen nama, tanpa pemisah, karakter kontrol, maupun UTF-8 rusak (`u` menolaknya). */
+    private const BOOK_PATH = '#\Abooks/([^/\x00-\x1F\x7F]+)\z#u';
+
+    private const MAX_SAFE_NAME = 150;
 
     private const INVALID_PATH = 'path tidak sah';
 
@@ -67,8 +75,9 @@ final class LegacyFiles
             return null;
         }
 
-        $check = $this->inspect($path, $rule);
-        if (!$check->isUsable()) {
+        $location = $this->resolve($row, $path);
+        $check = $location === null ? FileCheck::rejected(self::INVALID_PATH) : $this->locate($location['source'])->judgedBy($rule, strtolower(pathinfo($path, PATHINFO_EXTENSION)));
+        if ($location === null || !$check->isUsable()) {
             $this->report->add(new Finding($step, $check->findingCode(), $row->table(), $row->id(), "{$column}: {$check->reason}"));
             $this->record($row, $column, [
                 'source_path' => $this->storable($path),
@@ -79,7 +88,7 @@ final class LegacyFiles
             return null;
         }
 
-        $target = $this->prefix.substr($path, strlen('private/'));
+        $target = $location['target'];
         $this->record($row, $column, [
             'source_path' => $path,
             'target_path' => $target,
@@ -91,14 +100,34 @@ final class LegacyFiles
         return new ImportedFile($target, $check->bytes, strtolower(pathinfo($path, PATHINFO_EXTENSION)));
     }
 
-    private function inspect(string $path, FileRule $rule): FileCheck
+    /**
+     * @return array{source: string, target: string}|null null bila bentuk jalurnya tidak sah
+     */
+    private function resolve(LegacyRow $row, string $path): ?array
     {
-        if (preg_match(self::PATH, $path) !== 1 || array_intersect(explode('/', $path), ['.', '..']) !== []) {
-            return FileCheck::rejected(self::INVALID_PATH);
+        $root = rtrim($this->sourceRoot, '/');
+        if (preg_match(self::PATH, $path) === 1 && array_intersect(explode('/', $path), ['.', '..']) === []) {
+            return ['source' => $root.'/'.$path, 'target' => $this->prefix.substr($path, strlen('private/'))];
+        }
+        if (preg_match(self::BOOK_PATH, $path, $match) !== 1 || in_array($match[1], ['.', '..'], true)) {
+            return null;
         }
 
-        return $this->locate(rtrim($this->sourceRoot, '/').'/'.$path)
-            ->judgedBy($rule, strtolower(pathinfo($path, PATHINFO_EXTENSION)));
+        return ['source' => $root.'/public/'.$path, 'target' => $this->prefix.'books/'.$row->id().'-'.self::safeName($match[1])];
+    }
+
+    /**
+     * Nama asli bebas menjadi nama aman; awalan id baris menjaga keunikan walau dua nama dibersihkan sama.
+     */
+    private static function safeName(string $name): string
+    {
+        $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        $stem = pathinfo($name, PATHINFO_FILENAME);
+        $safeExtension = preg_replace('/[^a-z0-9]+/', '', $extension) ?? '';
+        $safeStem = trim(preg_replace('/[^A-Za-z0-9._-]+/', '_', $stem) ?? '', '.');
+        $safeStem = substr($safeStem === '' ? 'file' : $safeStem, 0, self::MAX_SAFE_NAME);
+
+        return $safeExtension === '' ? $safeStem : "{$safeStem}.{$safeExtension}";
     }
 
     /**

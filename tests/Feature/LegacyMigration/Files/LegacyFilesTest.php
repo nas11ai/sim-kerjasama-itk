@@ -154,3 +154,49 @@ it('keeps import() returning the path only', function () {
         ->and($files->import('luaran', LegacyRow::of('books', (object) ['id' => 6, 'file_path' => null]), 'file_path', new DocumentRule))->toBeNull()
         ->and($files->importFile('luaran', LegacyRow::of('books', (object) ['id' => 6, 'file_path' => '']), 'file_path', new DocumentRule))->toBeNull();
 });
+
+function bookRow(?string $path): LegacyRow
+{
+    return LegacyRow::of('books', (object) ['id' => 7, 'file_path' => $path]);
+}
+
+// B33 — buku v1 hidup di disk public v1 (`books/<waktu>_<nama asli>`); salinannya di <storage>/public/books/.
+it('[B33] copies a v1 book with spaces and brackets from public/books under a safe name', function () {
+    putLegacy('public/books/1716950000_Buku Ajar (Edisi 2).pdf', $pdf = '%PDF-1.4 buku');
+
+    $file = files($this->report)->importFile('luaran', bookRow('books/1716950000_Buku Ajar (Edisi 2).pdf'), 'file_path', new DocumentRule);
+
+    expect($file?->path)->toBe('legacy/books/7-1716950000_Buku_Ajar_Edisi_2_.pdf')
+        ->and($file?->extension)->toBe('pdf')
+        ->and(DB::table('legacy_files')->first())->status->toBe('copied')->sha256->toBe(hash('sha256', $pdf))
+        ->and($this->report->findings())->toBe([]);
+    Storage::disk('local')->assertExists('legacy/books/7-1716950000_Buku_Ajar_Edisi_2_.pdf');
+});
+
+it('[B33] reports a book missing from public/books', function () {
+    putLegacy('private/books/1716950000_ada.pdf', '%PDF-1.4');
+
+    expect(files($this->report)->import('luaran', bookRow('books/1716950000_ada.pdf'), 'file_path', new DocumentRule))->toBeNull()
+        ->and(ids($this->report, FindingCode::MissingFile))->toBe([7]);
+});
+
+it('[B33] rejects book paths that leave public/books', function (string $path) {
+    $outside = tempnam(sys_get_temp_dir(), 'legacy-outside-');
+    file_put_contents($outside, '%PDF-1.4');
+    putLegacy('public/books/ada.pdf', '%PDF-1.4');
+    symlink($outside, legacyStorage().'/public/books/link.pdf');
+
+    $result = files($this->report)->import('luaran', bookRow($path), 'file_path', new DocumentRule);
+    unlink($outside);
+
+    expect($result)->toBeNull()
+        ->and($this->report->findingsOf(FindingCode::RejectedFile)[0]->detail)->toBe('file_path: path tidak sah')
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
+})->with([
+    'traversal' => 'books/../private/avatar/9/a.png',
+    'nested' => 'books/sub/ada.pdf',
+    'dot dot name' => 'books/..',
+    'control character' => "books/a\nb.pdf",
+    'nul byte' => "books/a\0.pdf",
+    'symlink out of root' => 'books/link.pdf',
+]);
