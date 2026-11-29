@@ -113,6 +113,11 @@ final class MigratePeriods implements Step
         $cycles = max([0, ...array_map(static fn (FormV1 $form): int => count($form->monev), $forms)]);
         $absent = $this->absentDates($row, $close, $cycles);
         $open = $row->localDateTime('open_time') ?? $row->utcDateTime('created_at') ?? $close;
+        if ($this->acceptsOutputs($row) && (!$this->isActive($row, $close) || !$this->dates->provided($row->id()))) {
+            $until = PeriodCalendar::followUpUntil()->format('Y-m-d H:i');
+            $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'submission_periods', $row->id(),
+                "can_update_luaran di v1: laporan monev dan unggah luaran terbuka sampai {$until} WITA (v1 tanpa tenggat); tutup atau geser lewat Perpanjang Periode"));
+        }
         if ($this->derivesActive($row, $close)) {
             $end = $this->endOf($row, $close)->format('Y-m-d H:i');
             $context->report->add(new Finding(self::NAME, FindingCode::DerivedValue, 'submission_periods', $row->id(),
@@ -129,6 +134,14 @@ final class MigratePeriods implements Step
     private function isActive(LegacyRow $row, CarbonImmutable $close): bool
     {
         return $this->endOf($row, $close)->isFuture();
+    }
+
+    /**
+     * v1 menerima luaran dan laporan monev periode ini tanpa tenggat. Null di fixture lama = tidak.
+     */
+    private function acceptsOutputs(LegacyRow $row): bool
+    {
+        return $row->has('can_update_luaran') && ($row->nullableInt('can_update_luaran') ?? 0) === 1;
     }
 
     private function derivesActive(LegacyRow $row, CarbonImmutable $close): bool
@@ -155,7 +168,7 @@ final class MigratePeriods implements Step
     private function datesOf(LegacyRow $row, CarbonImmutable $close, int $cycles): array
     {
         if (!$this->isActive($row, $close) || !$this->dates->provided($row->id())) {
-            return PeriodCalendar::fromV1($close, $this->endOf($row, $close), $cycles);
+            return PeriodCalendar::fromV1($close, $this->endOf($row, $close), $cycles, $this->acceptsOutputs($row) ? PeriodCalendar::followUpUntil() : null);
         }
 
         $owner = $this->dates->dates($row->id(), $cycles);

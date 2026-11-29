@@ -142,6 +142,29 @@ it('keeps every step of an active period without owner dates open until its v1 e
         ->and($findings[0]->detail)->toContain('Perpanjang Periode');
 });
 
+// v1 membuka laporan monev dan unggah luaran tanpa tenggat untuk periode ber-can_update_luaran (data v1: luaran dan
+// monev periode 2024 dan 2025 masuk berbulan-bulan sesudah akhir periode). Evaluasi proposal dan revisi tidak.
+it('keeps monev and output open for a v1 period that still accepts outputs, also after its end', function (string $last) {
+    legacyInsert('submission_periods', [['can_update_luaran' => 1] + periodsRow(16, 'Luaran terbuka', '2026-03-01 00:00:00', $last)]);
+
+    $context = periodsRun();
+
+    $open = '2027-12-31 23:59:00';
+    expect(periodsDates($context->ids->require('submission_periods', 16, 'submission_periods')))->toBe([
+        ['evaluation', 1, $open],
+        ['evaluation', 2, $open],
+        ['evaluation', null, $last],
+        ['output', null, $open],
+        ['revision', null, $last],
+        ['submit', 1, $open],
+        ['submit', 2, $open],
+        ['submit', null, '2026-03-01 00:00:00'],
+    ]);
+    $details = array_map(static fn ($f) => $f->detail, $context->report->findingsOf(FindingCode::DerivedValue));
+    expect(array_values(array_filter($details, static fn (string $d): bool => str_contains($d, 'can_update_luaran'))))->toHaveCount(1)
+        ->and(implode(' ', $details))->toContain('2027-12-31 23:59');
+})->with(['sudah berakhir' => ['2026-06-30 17:00:00'], 'masih aktif' => ['2026-12-31 23:58:00']]);
+
 it('treats a period ending at 23:59 Makassar today as active', function (string $utcNow) {
     legacyInsert('submission_periods', [periodsRow(24, 'Hari ini', '2026-11-01 00:00:00', '2026-11-28 23:59:00')]);
     $this->travelTo(CarbonImmutable::parse($utcNow, 'UTC'));
