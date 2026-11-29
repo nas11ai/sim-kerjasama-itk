@@ -412,6 +412,11 @@ aktif ganda v1; `invarian-review` 180 diputus tanpa reviewer aktif); 25 contoh u
 diperiksa. Cocok dengan fakta rencana (1.079 luaran, 13 pengumuman, 34.111 aktivitas, 14 tahun tidak bersih, 58 HKI tanpa
 tanggal); URL artikel yang dikosongkan 7, bukan 3, karena batasan `FILTER_VALIDATE_URL` di atas.
 
+Jalan ulang sesudah rekonsiliasi hitungan baris diperketat (baris bertemuan yang tertulis tidak lagi dihitung dilewati, dan
+`post_files` ikut diperiksa): `legacy:migrate` kode keluar 0, 60 detik; `legacy:verify` kode keluar 0, 16 detik; hitungan dan
+temuan sama dengan di atas, tanpa selisih tanpa penjelasan. Ke-15 `post_files` yang tidak menjadi lampiran dijelaskan oleh
+15 temuan `missing_file`.
+
 Sebelum pemeriksa isian luaran diperketat, `legacy:verify` menerima setiap isian wajib luaran yang kosong, sehingga hilangnya
 `journal_type` pada 296 publikasi (bug kedua di bawah) lolos. Sesudah diperketat, jalan ulang menemukan 2 pertemuan v1 dengan
 `tahun` kosong yang tidak dilaporkan langkah `luaran` (B34); kini dilaporkan `invalid_value` dan diterima pemeriksaan.
