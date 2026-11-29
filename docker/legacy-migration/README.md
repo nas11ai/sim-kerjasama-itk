@@ -456,7 +456,8 @@ scripts/staging/migrate-v1.sh <dump.sql> <storage-v1-dir>
 
 Skrip membuat database v2 segar, memulihkan dump ke container v1, menjalankan `legacy:profile`, `legacy:migrate`, dan
 `legacy:verify`, mencatat durasi tiap tahap, lalu membuang container v1. Situs dibiarkan dalam perawatan dan worker mati;
-URL bypass dicetak di akhir. Langkah lengkap, persiapan, dan hari pindah ada di
+URL bypass dicetak segera sesudah situs masuk perawatan, dan bersama ringkasan (durasi, path laporan) di akhir, juga bila
+sebuah tahap gagal. Langkah lengkap, persiapan, dan hari pindah ada di
 [`docs/runbook/hari-pindah-migrasi-v1.md`](../../docs/runbook/hari-pindah-migrasi-v1.md). Ujinya dengan `docker` palsu:
 `bash tests/scripts/migrate-v1-test.sh`.
 

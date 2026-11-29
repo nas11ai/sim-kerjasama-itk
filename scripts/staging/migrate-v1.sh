@@ -5,7 +5,7 @@
 # <storage-v1-dir> berisi `private/` hasil rsync dari server v1. Keduanya harus di luar checkout.
 #
 # Skrip ini SENGAJA tidak menyalakan situs (`artisan up`) maupun worker (`compose start queue scheduler`),
-# juga saat gagal: situs baru dibuka oleh keputusan go/no-go (runbook langkah 6).
+# juga saat gagal: situs baru dibuka oleh keputusan go (runbook bagian C, langkah 6 dan 7).
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
@@ -14,7 +14,8 @@ if [[ $# -ne 2 ]]; then
 fi
 
 cd "$(dirname "$0")/../.."
-root=$PWD
+# Jalur fisik, supaya checkout yang dibuka lewat symlink tetap dikenali pada pemeriksaan "di luar checkout".
+root=$(pwd -P)
 dump_arg=$1
 storage_arg=$2
 
@@ -38,7 +39,8 @@ for path in "$dump" "$storage"; do
     fi
 done
 
-site_host=$(grep -E '^SITE_HOST=' .env | tail -n 1 | cut -d= -f2- | sed -E "s/^(['\"])(.*)\1$/\2/")
+# `|| true`: tanpa baris SITE_HOST, grep keluar 1 dan pipefail menghentikan skrip sebelum pesan di bawah tampil.
+site_host=$( (grep -E '^SITE_HOST=' .env || true) | tail -n 1 | cut -d= -f2- | sed -E "s/^(['\"])(.*)\1$/\2/")
 
 if [[ -z "$site_host" ]]; then
     echo "SITE_HOST di .env kosong; isi dulu sebelum latihan." >&2
@@ -86,10 +88,11 @@ durations="$report_dir/durasi-$stamp.txt"
 migrate_base="$report_dir/migrasi-$stamp"
 verify_base="$report_dir/verifikasi-$stamp"
 
-# Berkas durasi ditulis di host; folder laporan harus bisa ditulis runner (pengguna 33).
+# Berkas durasi ditulis di host; folder laporan harus bisa ditulis runner (pengguna 33). Bit sticky: tiap
+# pengguna hanya bisa menghapus atau mengganti nama berkasnya sendiri.
 prepare_report_dir() {
     mkdir -p "$report_dir"
-    chmod a+rwx "$report_dir"
+    chmod 1777 "$report_dir"
 }
 
 record() { # record <tahap> <detik> <hasil>
@@ -97,14 +100,18 @@ record() { # record <tahap> <detik> <hasil>
     echo "Tahap $1: $2 detik ($3)"
 }
 
+bypass_url() {
+    echo "URL bypass situs (situs tetap dalam perawatan): https://$site_host/$secret"
+}
+
 print_summary() {
     echo "Durasi per tahap: $durations"
     echo "Laporan migrasi: $migrate_base.md"
     echo "Laporan pemeriksaan: $verify_base.md"
-    echo "URL bypass situs (situs tetap dalam perawatan): https://$site_host/$secret"
+    bypass_url
 }
 
-# stage <nama> <perintah...>: ukur durasi; bila gagal, catat, sebut tahapnya, berhenti.
+# stage <nama> <perintah...>: ukur durasi; bila gagal, catat, cetak ringkasan (situs sudah dalam perawatan), berhenti.
 stage() {
     local name=$1 start end status
     shift
@@ -123,6 +130,7 @@ stage() {
         return 0
     fi
     record "$name" $((end - start)) gagal
+    print_summary
     echo "Tahap gagal: $name. Berhenti; situs dan worker tetap mati." >&2
     exit 1
 }
@@ -183,6 +191,7 @@ network=$(staging_network)
 prepare_report_dir
 
 stage "perawatan" stage_maintenance
+bypass_url
 stage "kosongkan-storage" stage_clear_storage
 stage "database-segar" stage_fresh_database
 stage "pulihkan-dump" stage_restore_dump

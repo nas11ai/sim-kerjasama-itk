@@ -93,6 +93,10 @@ grep -q -- "-u 33:33" "$work/log" || fail "kasus 1: runner tidak memakai -u 33:3
 grep -q -- "-e LEGACY_DB_HOST=simpas-legacy-migration-legacy-db-1" "$work/log" || fail "kasus 1: LEGACY_DB_HOST tidak diteruskan"
 grep -q -F -- "$store:/legacy-storage:ro" "$work/log" || fail "kasus 1: storage v1 tidak dipasang hanya-baca"
 grep -Eq "https://staging.example.test/[0-9a-f]{32}" "$work/out" || fail "kasus 1: URL bypass tidak dicetak"
+url_at=$(grep -n -m1 -E "https://staging.example.test/[0-9a-f]{32}" "$work/out" | cut -d: -f1 || true)
+clear_at=$(grep -n -m1 -F "Tahap kosongkan-storage" "$work/out" | cut -d: -f1 || true)
+[[ -n "$url_at" && -n "$clear_at" ]] && ((url_at < clear_at)) || fail "kasus 1: URL bypass tidak dicetak sesudah tahap perawatan"
+[[ "$(stat -c %a "$work/checkout/storage/app/private/legacy-migration")" == 1777 ]] || fail "kasus 1: folder laporan bukan 1777 (sticky)"
 [[ -n "$(durations)" ]] || fail "kasus 1: berkas durasi tidak ada"
 grep -q "verify" "$work"/checkout/storage/app/private/legacy-migration/durasi-*.txt || fail "kasus 1: durasi tahap verify tidak tercatat"
 if grep -q "—" "$work/out"; then fail "kasus 1: keluaran memuat em dash"; fi
@@ -111,7 +115,9 @@ setup
 FAKE_DOCKER_FAIL="legacy:migrate" run "staging.example.test" "$dump" "$store"
 [[ "$(cat "$work/code")" != 0 ]] || fail "kasus 3: kode keluar 0 padahal tahap gagal"
 if grep -q "legacy:verify" "$work/log"; then fail "kasus 3: verify tetap jalan setelah migrate gagal"; fi
-grep -qi "migrate" "$work/out" || fail "kasus 3: tahap yang gagal tidak disebut"
+grep -qF "Tahap gagal: migrate." "$work/out" || fail "kasus 3: tahap yang gagal tidak disebut"
+grep -Eq "https://staging.example.test/[0-9a-f]{32}" "$work/out" || fail "kasus 3: URL bypass tidak dicetak saat gagal"
+grep -qF "Laporan migrasi: storage/app/private/legacy-migration/migrasi-" "$work/out" || fail "kasus 3: ringkasan tidak dicetak saat gagal"
 [[ "$(tail -n 1 "$work/log")" == *"compose.yml down -v" ]] || fail "kasus 3: container v1 tidak dibuang"
 [[ -n "$(durations)" ]] || fail "kasus 3: berkas durasi tidak ditulis"
 
@@ -151,6 +157,42 @@ setup
 run "host-lain.example.test" "$dump" "$store"
 [[ "$(cat "$work/code")" != 0 ]] || fail "kasus 6: host salah diterima"
 [[ ! -s "$work/log" ]] || fail "kasus 6: docker dipanggil padahal dibatalkan"
+
+# Kasus 7: tahap awal gagal sesudah situs dimatikan: URL bypass dan ringkasan tetap dicetak, seed tidak jalan.
+setup
+FAKE_DOCKER_FAIL="migrate:fresh" run "staging.example.test" "$dump" "$store"
+[[ "$(cat "$work/code")" != 0 ]] || fail "kasus 7: kode keluar 0 padahal tahap gagal"
+grep -qF "Tahap gagal: database-segar." "$work/out" || fail "kasus 7: tahap yang gagal tidak disebut"
+grep -Eq "https://staging.example.test/[0-9a-f]{32}" "$work/out" || fail "kasus 7: URL bypass tidak dicetak"
+grep -qF "Durasi per tahap: storage/app/private/legacy-migration/durasi-" "$work/out" || fail "kasus 7: ringkasan tidak dicetak"
+if grep -q "db:seed" "$work/log"; then fail "kasus 7: seed tetap jalan setelah migrate:fresh gagal"; fi
+if grep -q "legacy:" "$work/log"; then fail "kasus 7: perintah legacy tetap jalan"; fi
+[[ "$(tail -n 1 "$work/log")" == *"compose.yml down -v" ]] || fail "kasus 7: container v1 tidak dibuang"
+
+# Kasus 8: .env tanpa SITE_HOST menampilkan pesan, bukan keluar diam-diam karena pipefail.
+setup
+echo "APP_ENV=staging" > "$work/checkout/.env"
+run "staging.example.test" "$dump" "$store"
+[[ "$(cat "$work/code")" != 0 ]] || fail "kasus 8: tanpa SITE_HOST diterima"
+grep -qF "SITE_HOST di .env kosong" "$work/out" || fail "kasus 8: pesan SITE_HOST tidak tampil: $(cat "$work/out")"
+[[ ! -s "$work/log" ]] || fail "kasus 8: docker dipanggil tanpa SITE_HOST"
+
+# Kasus 9: checkout yang dibuka lewat symlink tetap menolak data di dalamnya.
+setup
+ln -s "$work/checkout" "$work/tautan"
+mkdir -p "$work/checkout/salinan/storage/private"
+cp "$dump" "$work/checkout/salinan/dump.sql"
+set +e
+(
+    cd "$work/tautan"
+    PATH="$work/bin:$PATH" FAKE_LOG="$work/log" bash scripts/staging/migrate-v1.sh "$work/checkout/salinan/dump.sql" \
+        "$work/checkout/salinan/storage" <<< "staging.example.test"
+) > "$work/out" 2>&1
+code=$?
+set -e
+rm -f "$work/tautan"
+[[ "$code" != 0 ]] || fail "kasus 9: data di dalam checkout lewat symlink diterima"
+[[ ! -s "$work/log" ]] || fail "kasus 9: docker dipanggil untuk data di dalam checkout lewat symlink"
 
 if ((failures > 0)); then
     echo "$failures pemeriksaan gagal." >&2
