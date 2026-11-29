@@ -12,16 +12,21 @@ Jawaban pemilik ada di `docs/plans/keputusan-pemilik.md`. Semuanya harus terisi 
 
 - [ ] P1: `database/legacy/schemes.php` (batas dana, anggota, durasi skema aktif).
 - [ ] P2: `database/legacy/rules.php` bagian `fix` (tiga pasangan NIDN ganda).
-- [ ] P4: salinan storage v1 (langkah rsync di bawah).
+- [ ] P4: salinan storage v1 (langkah rsync di bawah). Latihan pertama dengan storage asli adalah uji pertama kecepatan
+      salin file dan pemeriksaan `rekonsiliasi-file` (FileManifest): semua latihan sejauh ini memakai storage kosong.
 - [ ] P9: `database/legacy/period_dates.php`. Templat dibuat dari periode aktif **dump terakhir**; isi dari kalender LPPM.
 - [ ] P12 s.d. P14: baca dan jawab (keputusan builder yang boleh dibalik).
+- [ ] B33 diselesaikan atau diterima pemilik (10 file buku v1 di luar `private/` ditolak aturan jalur; catatan terpusat
+      `docs/plans/2026-11-11-fase-reuse-catatan-bug.md`).
 - [ ] Jadwal penutupan v1 sudah diumumkan ke pengguna jauh hari (langkah 1 hari pindah).
 
-Menyiapkan salinan data di VM staging (di luar checkout, mis. `/srv/migrasi-v1/`):
+Menyiapkan salinan data di VM staging (di luar checkout, mis. `/srv/migrasi-v1/`). `mysqldump` dijalankan di server v1,
+hasilnya lalu disalin ke VM; `scp` dan `rsync` dijalankan di VM:
 
 ```bash
-mysqldump --single-transaction --routines <db-v1> > /srv/migrasi-v1/simpas.sql   # dijalankan di server v1
-rsync -a --delete <user>@<server-v1>:/path/simpas/storage/app/private/ /srv/migrasi-v1/storage-v1/private/
+mysqldump --single-transaction --routines <db-v1> > simpas.sql                    # di server v1
+scp <user>@<server-v1>:simpas.sql /srv/migrasi-v1/simpas.sql                       # di VM
+rsync -a --delete <user>@<server-v1>:/path/simpas/storage/app/private/ /srv/migrasi-v1/storage-v1/private/   # di VM
 ```
 
 ## B. Latihan di staging
@@ -40,14 +45,21 @@ Hasilnya:
 
 - Durasi per tahap: `storage/app/private/legacy-migration/durasi-<waktu>.txt`.
 - Laporan migrasi dan pemeriksaan: `storage/app/private/legacy-migration/migrasi-<waktu>.md` dan `verifikasi-<waktu>.md`.
-- URL bypass `https://<SITE_HOST>/<rahasia>` untuk membuka situs yang masih dalam perawatan (uji pemilik, P5).
+- URL bypass `https://<SITE_HOST>/<rahasia>` untuk membuka situs yang masih dalam perawatan (uji pemilik, P5). Dicetak
+  segera sesudah tahap perawatan, dan sekali lagi di ringkasan akhir.
 
 Skrip **tidak** menyalakan situs atau worker, juga saat gagal. Kode keluar bukan 0 bila ada tahap gagal atau verifikasi
 menemukan masalah.
 
+**Tahap gagal.** Skrip berhenti di tahap itu dan mencetak `Tahap gagal: <tahap>`, berkas durasi, path laporan, dan URL bypass.
+Situs tetap dalam perawatan dan worker tetap mati. Bila URL bypass tidak bisa dibuka (mis. tahap perawatan sendiri yang gagal),
+pasang ulang perawatan dengan rahasia baru: `docker compose -f docker-compose.staging.yml exec -T app php artisan down
+--secret=<rahasia>`. Perbaiki penyebabnya lalu jalankan skrip lagi. Pada hari pindah **jangan** menjalankan `artisan up`
+sesudah tahap gagal: v2 hanya dibuka pada keputusan go (bagian C langkah 7).
+
 Ulangi (dump dan storage boleh sama) sampai laporan pemeriksaan bersih dan durasi stabil. Setidaknya satu latihan memakai dump
-dan salinan storage yang diambil dengan prosedur hari pindah yang sama persis (langkah 2 dan 3 di bawah). Setelah latihan,
-nyalakan lagi staging secara manual bila perlu:
+dan salinan storage yang diambil dengan prosedur hari pindah yang sama persis (langkah 2 dan 3 di bawah). Hanya sesudah
+**latihan** (bukan pada hari pindah, dan bukan pada no-go), staging boleh dinyalakan lagi secara manual bila perlu:
 
 ```bash
 docker compose -f docker-compose.staging.yml exec -T app php artisan up
@@ -73,11 +85,10 @@ Dijalankan dari akar checkout VM produksi/staging yang ditunjuk, kecuali disebut
 3. **Dump final dan rsync final** (prosedur sama persis dengan latihan):
 
    ```bash
-   mysqldump --single-transaction --routines <db-v1> > /srv/migrasi-v1/simpas.sql   # di server v1
-   rsync -a --delete <user>@<server-v1>:/path/simpas/storage/app/private/ /srv/migrasi-v1/storage-v1/private/
+   mysqldump --single-transaction --routines <db-v1> > simpas.sql                    # di server v1
+   scp <user>@<server-v1>:simpas.sql /srv/migrasi-v1/simpas.sql                       # di VM
+   rsync -a --delete <user>@<server-v1>:/path/simpas/storage/app/private/ /srv/migrasi-v1/storage-v1/private/   # di VM
    ```
-
-   Salin dump ke VM bila mysqldump dijalankan di server v1.
 4. **Database v2 dibuat segar dan migrasi dijalankan:**
 
    ```bash
@@ -92,7 +103,7 @@ Dijalankan dari akar checkout VM produksi/staging yang ditunjuk, kecuali disebut
 6. **Go / no-go** oleh pemilik.
 7. **Go: buka v2.** v1 tetap hidup **read-only** di alamat terpisah selama masa transisi sebagai rujukan, lalu dimatikan.
 
-### Go (langkah 6 jadi 7)
+### Go: perintah langkah 7
 
 ```bash
 docker compose -f docker-compose.staging.yml exec -T app php artisan up
